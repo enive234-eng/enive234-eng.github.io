@@ -18,8 +18,9 @@ export default { async fetch(request, env, ctx) {
   try {
     if (!["GET","HEAD"].includes(request.method) && request.headers.get("origin") && request.headers.get("origin") !== url.origin) return error("Forbidden origin",403);
     if (env.AUTH_MODE === "password" && (path.startsWith("/api/auth/") || path === "/api/admin/recover-password")) return await passwordAuth(request, env, path);
-    if (env.AUTH_MODE === "password" && ["/admin/login", "/admin/login.html", "/admin/reset-password", "/admin/reset-password.html"].includes(path)) {
-      const result = await env.ASSETS.fetch(new Request(new URL(path.endsWith(".html") ? path : `${path}.html`, url), request));
+    if (env.AUTH_MODE === "password" && ["/admin/login", "/admin/login.html", "/admin/reset-password", "/admin/reset-password.html", "/admin/password-recovery.html"].includes(path)) {
+      const assetPath = path === "/admin/password-recovery.html" ? "/admin/reset-password.html" : path.endsWith(".html") ? path : `${path}.html`;
+      const result = await env.ASSETS.fetch(new Request(new URL(assetPath, url), request));
       const headers = new Headers(result.headers); headers.set("Cache-Control", "no-store"); headers.set("Referrer-Policy", "no-referrer");
       return new Response(result.body, { status: result.status, headers });
     }

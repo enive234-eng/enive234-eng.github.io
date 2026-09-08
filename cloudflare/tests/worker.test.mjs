@@ -127,6 +127,7 @@ test('password auth rejects cross-site and missing origins, throttles guesses, a
  assert.equal((await login(env,'guess')).status,429);
  assert.equal((await call(env,'/admin/login.html')).status,200);
  assert.equal((await call(env,'/admin/reset-password.html')).status,200);
+ assert.equal((await call(env,'/admin/password-recovery.html')).status,200);
  const result=await call(env,'/admin/');assert.equal(result.status,302);assert.equal(result.headers.get('location'),'/admin/login.html');
  assert.equal((await call(env,'/api/admin/session',null,{cookie:'__Host-enive_session='+'a'.repeat(64)})).status,401);
 });

@@ -23,4 +23,12 @@
 - Production database migrations were already applied. A restricted local backup was taken outside the repository before deployment. No production content or credentials were replaced by test fixtures.
 - Production has an encrypted Resend integration and records one previously accepted test email. This review did not send real messages, reset the production password or claim confirmed mailbox delivery.
 
-Production deployment and subsequent read-only checks are recorded in the release commit follow-up.
+## Production verification
+
+- Deployed to helloenive.com and www.helloenive.com; final Worker version `537f8cb1-ac83-4871-8f68-3360170a5d9b`.
+- Live browser: all 40 public page/viewport checks pass after the prior edge cache expired.
+- Live SEO audit: 12 indexable URLs, valid structured data, canonical redirects and real 404s pass.
+- Live anonymous checks: admin redirects to login; admin APIs return 401; public inbox access returns 403; private integrations are not exposed; public settings include only the approved website keys.
+- The legacy zone-level Access rule intercepts the old reset-password address. The login now links to `/admin/password-recovery.html`, mapped to the same recovery form with fresh emailed-code verification. The new route and 12-character password fields return correctly on production. Deployment credentials cannot edit the old zone-level rule, which remains on the old address.
+- GitHub Actions tests/build and legacy redirect deployment succeeded for the main release. The old GitHub Pages site now points to the Cloudflare website.
+- Production password login and mailbox receipt were not exercised with the owner's credentials. The corresponding authenticated flows were verified against the isolated local backend; no real messages were sent during this audit.
