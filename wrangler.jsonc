@@ -1,0 +1,47 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "enive-website",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-08-31",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/*", "!/assets/*", "!/robots.txt"],
+    "html_handling": "none"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "enive",
+      "database_id": "960891bd-dfda-4471-a446-c05c77f8cee8",
+      "migrations_dir": "cloudflare/migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "enive-media"
+    }
+  ],
+  "vars": {
+    "AUTH_MODE": "password",
+    "AUTH_FROM_EMAIL": "ENIV\u00c8 <security@helloenive.com>",
+    "ADMIN_EMAIL": "enive234@gmail.com",
+    "ACCESS_TEAM_DOMAIN": "https://raspy-wave-c753.cloudflareaccess.com",
+    "ACCESS_AUD": "d81b3ad376c8d161a8fdf7dbd3211b5595df030876bf776c1556f00ee73067a7",
+    "SITE_URL": "https://helloenive.com",
+    "MARKETING_FROM_EMAIL": "ENIV\u00c8 <offers@helloenive.com>"
+  },
+  "account_id": "f34dff3085fd20c829bdc953f680d40c",
+  "routes": [
+    {
+      "pattern": "www.helloenive.com",
+      "custom_domain": true
+    },
+    {
+      "pattern": "helloenive.com",
+      "custom_domain": true
+    }
+  ],
+  "workers_dev": true
+}

@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
@@ -58,10 +59,39 @@ function blogCleanUrls() {
   };
 }
 
+function brandIcons() {
+  return {
+    name: "brand-icons",
+    transformIndexHtml() {
+      return [
+        {
+          tag: "link",
+          attrs: {
+            rel: "icon",
+            type: "image/jpeg",
+            href: "/assets/images/brand/enive-logo.jpeg?v=2",
+          },
+          injectTo: "head",
+        },
+        {
+          tag: "link",
+          attrs: {
+            rel: "apple-touch-icon",
+            href: "/assets/images/brand/enive-logo.jpeg?v=2",
+          },
+          injectTo: "head",
+        },
+      ];
+    },
+  };
+}
+
 // JavaScript-rendered sections and social crawlers need stable, unhashed image
 // URLs. Vite cannot discover asset paths that only appear inside template strings.
 function runtimeAssets() {
   const stableAssets = [
+    "assets/images/home-hero.webp",
+    "assets/images/home-concierge.webp",
     "assets/images/enive-hero.jpg",
     "assets/images/enive-hero.webp",
     "assets/images/concierge-editorial.webp",
@@ -81,7 +111,7 @@ function runtimeAssets() {
 
   return {
     name: "runtime-assets",
-    generateBundle() {
+    async generateBundle() {
       stableAssets.forEach((fileName) => {
         this.emitFile({
           type: "asset",
@@ -89,12 +119,19 @@ function runtimeAssets() {
           source: readFileSync(resolve(root, fileName)),
         });
       });
+      for (const source of stableAssets.filter(path => path.startsWith("assets/images/services/") && path.endsWith(".webp"))) {
+        for (const width of [480, 800, 1200]) {
+          const name = source.split("/").pop().replace(".webp", `-${width}.webp`);
+          this.emitFile({type: "asset", fileName: `assets/images/responsive/${name}`, source: await sharp(resolve(root, source)).resize({width, withoutEnlargement: true}).webp({quality: 78}).toBuffer()});
+        }
+      }
+
     },
   };
 }
 
 export default defineConfig({
-  plugins: [blogCleanUrls(), runtimeAssets()],
+  plugins: [blogCleanUrls(), brandIcons(), runtimeAssets()],
   build: {
     rollupOptions: {
       input: {

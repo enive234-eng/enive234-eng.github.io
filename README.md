@@ -1,49 +1,63 @@
 # ENIVÈ Wellness & Aesthetics
 
-Custom responsive website and admin CMS built with HTML, CSS, vanilla JavaScript and Supabase.
+Responsive website and admin CMS using Vite, vanilla JavaScript and Cloudflare Workers, D1 and R2. Supabase is no longer required. The `js/supabase.js` filename is retained as a compatibility adapter; it calls this site's Cloudflare API, not Supabase.
 
-## Preview
+## Cloudflare deployment
 
-Run `npm install`, then `npm run dev`. The public site works without Supabase in preview mode, showing bundled launch content until a project is connected.
+- Worker: `enive-website`
+- Preview: https://enive-website.enive.workers.dev
+- D1 database: `enive` (schema and existing website content seeded)
+- R2 bucket: `enive-media` (private; images served through `/media/`)
+- Approved administrator: `enive234@gmail.com`
 
-## Connect Supabase
+Run `npm ci`, `npm run build`, and `npm run cf:deploy` to update the site. Run `npm run cf:migrate` for new remote database migrations. Keep the existing database and bucket; do not recreate them. Secrets belong in Wrangler secrets, never in browser JavaScript or Git.
 
-1. Create a project and run `supabase/schema.sql`, `supabase/indexes.sql`, then `supabase/seed.sql` in that order in its SQL editor.
-   - If you already ran an earlier version of `schema.sql`, also re-run the two `contact_submissions` `update`/`delete` policy statements near the end of the file — they were added so admins can mark messages read and remove spam from the Inbox.
-   - For an existing ENIVÈ database, run `supabase/cms-expansion.sql` once to add editable About/legal pages and their access policies.
-2. Invite the administrator through Supabase Auth and add that user's UUID to `public.admins` using the final commented SQL statement in `schema.sql`.
-3. Add the project URL and public anon key to `config.js` (copy from `config.example.js`). Never expose a service-role key in frontend code.
-4. Configure `helloenive.com` and its `/admin/` redirect in Auth settings.
-5. Add `https://helloenive.com/admin/reset-password.html` to the allowed Auth redirect URLs for password recovery.
-6. The public content loaders use only the anon key and published rows permitted by Row Level Security. If Supabase is unavailable, the bundled launch content remains visible automatically.
+## Remaining account configuration
 
-Storage buckets (`provider-images`, `service-images`, `gallery-images`, `before-after-images`, `blog-images`, `promotion-images`) are created by `schema.sql` as public, read-only buckets with admin-only write access. The admin dashboard's image fields validate type (JPEG/PNG/WebP) and size before uploading directly to the matching bucket.
+### Administrator login
 
-## Admin CMS
+The custom ENIVÈ login page at `/admin/login.html` uses email and password with `AUTH_MODE=password`. Credentials are stored as salted PBKDF2 verifiers with a separate `AUTH_PASSWORD_PEPPER` Wrangler secret. Never rotate or overwrite that secret routinely; changing it requires a password reset. New passwords require at least 12 characters; existing passwords continue to work. Sessions use random tokens in Secure, HttpOnly, SameSite cookies; only token hashes are stored in D1. Sessions expire after 12 hours, logout revokes the session, and password changes invalidate all sessions. Login attempts have database-backed per-IP and global rate limits.
 
-Sign in at `/admin/login.html`. The dashboard covers Pages, Service Categories, individual Services and pricing, Gallery, Before & After (with a required client-consent confirmation before publishing), Testimonials, Blog (with categories and image uploads), Promotions, Announcements, Provider, a contact-submission Inbox, Business Information and Site Settings. Service category images, treatment images, prices, descriptions, benefits and FAQs all publish directly to the public service pages. Every list supports draft/published/archived status, feature/hide flags where relevant, display ordering and confirm-before-delete.
+Password recovery at `/admin/reset-password.html` now requires a fresh eight-digit email code for every reset. The ENIVÈ form progresses from email to code to password; old Access sessions cannot reset a password. Codes expire after ten minutes, allow five guesses, and are stored only as keyed hashes. A successful verification yields a single-use reset token kept only in page memory; requesting another code invalidates prior proofs. Reset consumption is atomic, and password changes invalidate all login sessions. The legacy `/api/admin/recover-password` route returns 410 even with a valid Access JWT.
 
-## Blog
+### Email and domain configuration
 
-Blog articles are served from a single template (`pages/blog-post.html`) driven by `blog_posts` rows in Supabase, so no rebuild is needed to publish a new article. Article URLs are clean (`/blog/your-slug`): `vite.config.js` rewrites that pattern to the template during `npm run dev` / `npm run preview`, and `public/_redirects` (Netlify) or `vercel.json` (Vercel) does the same rewrite in production. If you deploy to a different static host, add an equivalent rewrite rule for `/blog/*`.
+The production custom domains are attached to Cloudflare. A Resend key is saved in the encrypted admin integration store; an environment secret, if set later, takes precedence. Manage the connection at Admin → Email setup. Use its test button to confirm actual inbox delivery; automated tests mock the email provider.
 
-## Booking
+The former GitHub Pages address redirects to `helloenive.com`. GitHub Actions tests and builds the project, then publishes only those legacy redirects. The production application is deployed with Wrangler, so GitHub Pages never serves a copy with missing APIs.
 
-Booking defaults to AestheticsPro (`https://aespro.biz/AFRY4FP`) and can be changed under Business Information in the admin. Every "Book" link opens in a new tab with `rel="noopener"`.
+### Marketing and booking
 
-## Before launch
+The subscriber form and unsubscribe links use D1. Promotional email delivery requires a verified sending domain and an external sending service: this implementation supports Resend. Add its credential with `npx wrangler secret put RESEND_API_KEY`; no campaigns are sent during setup. Delivery currently supports audiences of at most 40 subscribers. Larger audiences are rejected before sending and require queued delivery before use. It is not a full bulk-email platform and does not send SMS.
 
-- Add the approved provider portrait and biography through the Provider admin area — the current copy is clearly marked as placeholder.
-- Upload consented before-and-after and gallery media. The admin's Before & After manager will not let you publish a record until client consent is confirmed.
-- Replace placeholder testimonials with verified, client-approved reviews.
-- Add attorney-approved copy in the Pages admin area and publish each legal page. Until then, the bundled pages show a clearly labeled placeholder—no legal or medical language has been invented.
-- The homepage hero is editorial placeholder imagery, not a depiction of the provider or an actual patient.
+Booking continues through AestheticsPro (`https://aespro.biz/AFRY4FP`), editable under Business Information. Cloudflare hosts the website, API, database and images; it does not replace the appointment system or provide an email inbox here. Contact messages are stored in the admin inbox and also emailed through Resend. Admin → Email setup → Contact form notifications controls the recipient and on/off setting. The default recipient is the administrator email. Notifications set Reply-To to the visitor and preserve the inbox record if sending fails; check Email setup recent activity for delivery status. Email failures are not retried automatically.
 
-## Deploy
+## Local development and verification
 
-Run `npm run build` and deploy the `dist/` folder to a static host with HTTPS and the custom domain. Files placed in `public/` (robots.txt, sitemap.xml, `_redirects`, `_headers`) are copied into `dist/` automatically by Vite. `vercel.json` stays at the repository root — Vercel reads it independently of the build output.
+- `npm run dev`: front-end preview with bundled content fallback when the backend is unavailable.
+- `npm run cf:migrate:local`, then `npm run cf:dev`: built website with local D1/R2 bindings.
+- `npm test`: backend security and functional regression tests with an isolated SQLite database, test-signed JWTs and mock image storage. Does not send emails or mutate production data.
 
-- `public/_headers` (Netlify) sets baseline security headers and a Content-Security-Policy. Once your Supabase project URL is final, consider tightening `connect-src`/`img-src` from the `*.supabase.co` wildcard to your exact project host.
-- `public/_redirects` rewrites `/blog/*` to the article template and adds a `/404.html` fallback.
-- `vercel.json` provides the same rewrite and headers for Vercel deployments.
-- After publishing blog posts, consider extending `public/sitemap.xml` (or generating it at build time from published `blog_posts`) so search engines can discover individual articles — the current file lists only the static pages, since blog content lives in Supabase rather than the filesystem.
+Admin API access requires a valid password session when password mode is enabled. The UI-only demo is available through Vite on localhost at `/admin/index.html?demo=1`; demo mode is disabled on deployed hosts.
+
+## Editing content
+
+The dashboard covers pages, services, galleries, testimonials, blog posts, promotions, announcements, About providers, marketing subscribers, inbox and settings. Slugs are generated automatically, with numeric suffixes for duplicate titles, and existing URLs stay fixed when titles change. Provider profiles appear on About when published, ordered by sort order. Drafts and archived profiles stay hidden. The former provider URL redirects to About.
+
+Blog articles at `/blog/your-slug` are rendered from published D1 content. Published articles enter the sitemap automatically. Uploaded images support JPEG, PNG and WebP; image writes require verified admin access. Before-and-after results require recorded consent to appear publicly.
+
+## Launch content review
+
+Review the final provider photo and biography, approved testimonials, legal pages, gallery permissions and promotion wording before public launch. No legal or medical approval is implied by deployment. Confirm mobile layouts, booking links, administrator sign-in and domain email service after DNS changes.
+
+## On-page and technical SEO
+
+Public HTML runs through `cloudflare/seo.js`. The Worker renders published service content from D1 using the same `js/service-renderer.js` renderer as the browser, with local consultation copy in `js/seo-content.js`. CMS SEO titles/descriptions override authored defaults. The browser reuses the server's service catalog snapshot to keep treatment selection aligned with the rendered menu. Supporting public pages receive crawlable content and navigation; legal pages preserve the existing fallback text when no CMS document is published.
+
+`/sitemap.xml` is generated from published CMS records. Unpublished services and articles return 404. Empty journal/testimonial pages and legal placeholders receive `noindex` and are excluded from the sitemap; publishing real content makes them eligible automatically. The static `public/sitemap.xml` is a fallback only; the deployed Worker serves the authoritative sitemap.
+
+Canonical HTML URLs retain `.html`. Extensionless aliases, www, the public workers.dev hostname and legacy paths redirect to the preferred public URL. Admin/API paths preserve their origin and authentication. Explicit asset handling keeps the homepage and admin index reachable without extension stripping. Do not remove Worker-first routing: it enforces status codes, dynamic sitemap generation and rendering.
+
+Fonts are self-hosted in `public/assets/fonts` with OFL licenses. Vite generates responsive service-image variants during builds. The promotional offer is an optional button, so it does not cover the initial page content.
+
+Run `npm test`, `npm run build`, and `node scripts/seo-audit.mjs https://helloenive.com`. For a local crawl, start `npx wrangler dev --host localhost --port 8788` and run `node scripts/seo-audit.mjs`; using `--host localhost` prevents the production canonical-host redirect in Wrangler's local preview. SEO verification is documented in `docs/seo-verification.md`.

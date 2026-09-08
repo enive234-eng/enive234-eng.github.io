@@ -196,3 +196,10 @@ h1 {
     overflow: auto;
   }
 }
+
+.login-card input { min-width: 0; width: 100%; }
+.login-card button:disabled { opacity: .65; cursor: wait; }
+.login-card [role="status"] { font-size: .875rem; line-height: 1.5; }
+@media (max-width: 480px) { .login-card { padding: 2rem 1.5rem; } }
+.login-card [hidden] { display: none !important; }
+#restart-recovery { background: transparent; color: var(--olive); text-decoration: underline; }

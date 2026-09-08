@@ -1,0 +1,32 @@
+{
+  "homepage": {
+    "url": "https://helloenive.com/",
+    "testedAt": "2026-09-08T02:21:20.940Z",
+    "scores": {
+      "performance": 92,
+      "accessibility": 96,
+      "best-practices": 100,
+      "seo": 100
+    },
+    "metrics": {
+      "largest-contentful-paint": 3086.137,
+      "cumulative-layout-shift": 0,
+      "total-blocking-time": 0
+    }
+  },
+  "injectables": {
+    "url": "https://helloenive.com/pages/services/injectables.html",
+    "testedAt": "2026-09-08T02:21:19.597Z",
+    "scores": {
+      "performance": 91,
+      "accessibility": 100,
+      "best-practices": 100,
+      "seo": 100
+    },
+    "metrics": {
+      "largest-contentful-paint": 3050.8565000000003,
+      "cumulative-layout-shift": 0,
+      "total-blocking-time": 0
+    }
+  }
+}

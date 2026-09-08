@@ -12,6 +12,72 @@ export function validateImage(file, maxMB = 5) {
   return null;
 }
 
+const PHOTO_EXTENSIONS = /\.(?:jpe?g|png|webp|heic|heif)$/i;
+
+async function decodePhoto(file) {
+  if ("createImageBitmap" in window) {
+    try {
+      return await createImageBitmap(file, { imageOrientation: "from-image" });
+    } catch (_) {}
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return image;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function canvasBlob(canvas, type, quality) {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+export async function prepareImage(file, maxMB = 5) {
+  if (!file || (!String(file.type).startsWith("image/") && !PHOTO_EXTENSIONS.test(file.name || "")))
+    return { error: "Choose a photo from your library or camera." };
+  if (file.size > 30 * 1024 * 1024)
+    return { error: "This original photo is too large. Choose one under 30MB." };
+
+  if (ALLOWED_TYPES[file.type] && file.size <= maxMB * 1024 * 1024)
+    return { file, optimized: false };
+
+  try {
+    const image = await decodePhoto(file);
+    const sourceWidth = image.width || image.naturalWidth;
+    const sourceHeight = image.height || image.naturalHeight;
+    const scale = Math.min(1, 2400 / Math.max(sourceWidth, sourceHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+    canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    image.close?.();
+
+    let blob;
+    for (const quality of [0.86, 0.76, 0.66]) {
+      blob = await canvasBlob(canvas, "image/jpeg", quality);
+      if (blob && blob.size <= maxMB * 1024 * 1024) break;
+    }
+    if (!blob || blob.size > maxMB * 1024 * 1024)
+      return { error: `The photo could not be reduced below ${maxMB}MB.` };
+    const base = String(file.name || "phone-photo").replace(/\.[^.]+$/, "");
+    return {
+      file: new File([blob], `${base || "phone-photo"}.jpg`, { type: "image/jpeg" }),
+      optimized: true,
+    };
+  } catch (_) {
+    return {
+      error:
+        "This photo format could not be opened. On iPhone or iPad, choose the photo again or export it as JPEG.",
+    };
+  }
+}
+
 export function slugify(text) {
   return (
     String(text || "image")
@@ -46,11 +112,7 @@ export async function uploadImage(
     contentType: file.type,
   });
   if (error) return { error };
-  if (oldPath)
-    await client.storage
-      .from(bucket)
-      .remove([oldPath])
-      .catch(() => {});
+  // Keep the previous file until the content update has succeeded.
   return { path };
 }
 

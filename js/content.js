@@ -167,7 +167,6 @@ export const services = [
 export const nav = [
   ["About", "/pages/about.html"],
   ["Services", "#services-menu"],
-  ["Provider", "/pages/provider.html"],
   ["Gallery", "/pages/gallery.html"],
   ["Testimonials", "/pages/testimonials.html"],
   ["Blog", "/pages/blog.html"],

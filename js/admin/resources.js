@@ -13,6 +13,11 @@ export const referenceSources = {
 };
 
 export const resources = {
+  FAQs: {
+    table: "faqs", titleField: "question", order: "sort_order",
+    select: "id,page_slug,question,answer,status,sort_order,updated_at",
+    fields: [["page_slug", "Show on page", "page", true], ["question", "Question", "text", true], ["answer", "Answer", "textarea", true], ["sort_order", "Display order", "number"], ["status", "Status", "select", true]],
+  },
   Pages: {
     table: "page_content",
     titleField: "title",
@@ -21,7 +26,7 @@ export const resources = {
       "id,slug,title,eyebrow,intro,body,seo_title,seo_description,status,sort_order,updated_at",
     fields: [
       ["title", "Page title", "text", true],
-      ["slug", "Page slug", "text", true],
+      ["slug", "", "hidden"],
       ["eyebrow", "Eyebrow label", "text"],
       ["intro", "Introduction", "textarea"],
       ["body", "Page content", "textarea"],
@@ -39,7 +44,7 @@ export const resources = {
       "id,name,slug,description,hero_image_path,status,sort_order,seo_title,seo_description,updated_at",
     fields: [
       ["name", "Category name", "text", true],
-      ["slug", "URL slug", "text", true],
+      ["slug", "", "hidden"],
       ["description", "Category introduction", "textarea"],
       [
         "hero_image_path",
@@ -63,7 +68,7 @@ export const resources = {
     fields: [
       ["category_id", "Category", "reference", true, { source: "categories" }],
       ["name", "Service name", "text", true],
-      ["slug", "URL slug", "text", true],
+      ["slug", "", "hidden"],
       ["short_description", "Short description", "textarea"],
       ["description", "Full description", "textarea"],
       ["benefits", "Benefits (one per line)", "list"],
@@ -76,7 +81,6 @@ export const resources = {
         false,
         { bucket: "service-images", maxMB: 5 },
       ],
-      ["faq", "FAQs (one per line: Question | Answer)", "faq"],
       ["sort_order", "Display order", "number"],
       ["status", "Status", "select", true],
     ],
@@ -105,7 +109,7 @@ export const resources = {
       "id,category_id,author_provider_id,title,slug,excerpt,body,featured_image_path,seo_title,seo_description,status,published_at,created_at,updated_at",
     fields: [
       ["title", "Post title", "text", true],
-      ["slug", "URL slug", "text", true],
+      ["slug", "", "hidden"],
       [
         "category_id",
         "Category",
@@ -186,7 +190,7 @@ export const resources = {
       ["name", "Provider name", "text", true],
       ["credentials", "Credentials", "text"],
       ["title", "Professional title", "text"],
-      ["slug", "URL slug", "text", true],
+      ["slug", "", "hidden"],
       ["biography", "Biography", "textarea"],
       ["philosophy", "Philosophy of care", "textarea"],
       [
@@ -196,7 +200,7 @@ export const resources = {
         false,
         { bucket: "provider-images", maxMB: 5 },
       ],
-      ["is_featured", "Featured provider", "checkbox"],
+      ["is_featured", "Feature on homepage", "checkbox"],
       ["sort_order", "Display order", "number"],
       ["status", "Status", "select", true],
     ],

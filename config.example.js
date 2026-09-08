@@ -1,6 +1,3 @@
-// Copy to config.js (gitignored) and replace with your public project values.
-// Never put a Supabase service-role key in browser code.
-window.ENIVE_CONFIG = {
-  supabaseUrl: "https://YOUR_PROJECT.supabase.co",
-  supabaseAnonKey: "YOUR_PUBLIC_ANON_KEY",
-};
+// No browser secrets are required. Cloudflare bindings and secrets are managed
+// through wrangler.jsonc and `wrangler secret put`; never expose them here.
+window.ENIVE_CONFIG = {};

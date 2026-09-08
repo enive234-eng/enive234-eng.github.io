@@ -1,12 +1,14 @@
 import { getClient, isConfigured } from "./supabase.js";
 
 export function storageUrl(bucket, path) {
-  const config = window.ENIVE_CONFIG || {};
-  if (!path || !config.supabaseUrl) return "";
-  return `${config.supabaseUrl}/storage/v1/object/public/${bucket}/${path}`;
+  if (!path) return "";
+  if (path.startsWith("/")) return path;
+  return `/media/${encodeURIComponent(bucket)}/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+const serverData = JSON.parse(document.getElementById("enive-server-data")?.textContent || "{}");
 export async function fetchServiceCatalog() {
+  if (serverData.catalog) return serverData.catalog;
   if (!isConfigured) return null;
   const client = await getClient();
   const { data, error } = await client
@@ -15,7 +17,6 @@ export async function fetchServiceCatalog() {
       "id,name,slug,description,hero_image_path,seo_title,seo_description,sort_order,services(name,slug,short_description,description,benefits,price_label,duration_minutes,image_path,faq,sort_order)",
     )
     .eq("status", "published")
-    .eq("services.status", "published")
     .order("sort_order")
     .order("sort_order", { referencedTable: "services" });
   if (error) {
@@ -43,6 +44,7 @@ export async function fetchFeaturedTestimonials() {
 }
 
 export async function fetchPublishedTestimonials() {
+  if (serverData.reviews) return serverData.reviews;
   if (!isConfigured) return null;
   const client = await getClient();
   const { data, error } = await client
@@ -56,6 +58,21 @@ export async function fetchPublishedTestimonials() {
     return null;
   }
   return data;
+}
+
+export async function fetchPublishedProviders() {
+  if (!isConfigured) return null;
+  const client = await getClient();
+  const { data, error } = await client
+    .from("providers")
+    .select("id,slug,name,credentials,title,biography,philosophy,image_path,sort_order")
+    .eq("status", "published")
+    .order("sort_order");
+  if (error) {
+    console.warn("About providers fallback:", error.message);
+    return null;
+  }
+  return data || [];
 }
 
 export async function fetchFeaturedProvider() {
@@ -195,6 +212,7 @@ export async function fetchRelatedPosts(categoryId, excludeId) {
 }
 
 export async function fetchPublicSettings() {
+  if (serverData.settings) return serverData.settings;
   if (!isConfigured) return null;
   const client = await getClient();
   const { data, error } = await client

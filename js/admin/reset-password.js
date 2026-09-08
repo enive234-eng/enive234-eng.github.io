@@ -1,42 +1,42 @@
-import { getClient, isConfigured } from "../supabase.js";
-const form = document.querySelector("#reset-form"),
-  status = form.querySelector("[role=status]");
-let client;
-async function init() {
-  if (!isConfigured) {
-    status.textContent = "Supabase configuration is required.";
-    form.querySelector("button").disabled = true;
-    return;
-  }
-  client = await getClient();
-  const {
-    data: { session },
-  } = await client.auth.getSession();
-  if (!session)
-    status.textContent =
-      "Open this page using the secure recovery link sent to your email.";
+const requestForm=document.querySelector('#request-form'),codeForm=document.querySelector('#code-form'),resetForm=document.querySelector('#reset-form');
+const title=document.querySelector('#recovery-title'),description=document.querySelector('#recovery-description'),status=document.querySelector('#recovery-status');
+let challenge='',resetToken='';
+function stage(form,heading,copy) {
+  for(const item of [requestForm,codeForm,resetForm]) item.hidden=item!==form;
+  title.textContent=heading;description.textContent=copy;status.textContent='';
+  form?.querySelector('input')?.focus();
 }
-form.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const values = Object.fromEntries(new FormData(form));
-  if (values.password !== values.confirmation) {
-    status.textContent = "Passwords do not match.";
-    return;
-  }
-  if (values.password.length < 12) {
-    status.textContent = "Your password must contain at least 12 characters.";
-    return;
-  }
-  const button = form.querySelector("button");
-  button.disabled = true;
-  status.textContent = "Updating password…";
-  const { error } = await client.auth.updateUser({ password: values.password });
-  button.disabled = false;
-  if (error) {
-    status.textContent = error.message;
-    return;
-  }
-  status.textContent = "Password updated. Redirecting to the dashboard…";
-  setTimeout(() => location.replace("/admin/"), 800);
+async function submit(form,path,body,success) {
+  const buttons=form.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);status.textContent='Please wait…';
+  try {
+    const response=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error?.message||'Unable to complete your request. Please try again.');
+    success(data);
+  } catch(error) {status.textContent=error.message;}
+  finally {buttons.forEach(b=>b.disabled=false);}
+}
+requestForm.addEventListener('submit',event=>{
+  event.preventDefault();resetToken='';
+  submit(requestForm,'/api/auth/recovery/request',Object.fromEntries(new FormData(requestForm)),data=>{
+    challenge=data.challenge;codeForm.reset();
+    stage(codeForm,'Check your email.','If the email is registered, we sent an eight-digit code. It expires in 10 minutes.');
+  });
 });
-init();
+codeForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  submit(codeForm,'/api/auth/recovery/verify',{challenge,code:new FormData(codeForm).get('code')},data=>{
+    resetToken=data.resetToken;codeForm.reset();challenge='';
+    stage(resetForm,'Choose your password.','Your email is verified. Choose a unique password with at least 12 characters.');
+  });
+});
+resetForm.addEventListener('submit',event=>{
+  event.preventDefault();const values=Object.fromEntries(new FormData(resetForm));
+  if(values.password!==values.confirmation){status.textContent='Passwords do not match.';return;}
+  submit(resetForm,'/api/auth/recovery/reset',{resetToken,password:values.password},()=>{
+    resetToken='';resetForm.reset();
+    stage(null,'Password updated.','You can now sign in with your email and new password.');
+    const link=document.querySelector('.back-link');link.textContent='Sign in to your dashboard →';link.focus();
+  });
+});
+document.querySelector('#restart-recovery').addEventListener('click',()=>{challenge='';resetToken='';stage(requestForm,'Reset your password.','We’ll email you a new one-time code. Requesting one invalidates the previous code.');});

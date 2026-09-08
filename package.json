@@ -1,1 +1,21 @@
-{"scripts":{"dev":"vite --host 0.0.0.0","build":"vite build","preview":"vite preview","optimize-images":"node scripts/optimize-images.mjs"},"devDependencies":{"vite":"^7.1.1","sharp":"^0.35.3"}}
+{
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview",
+    "cf:dev": "npm run build && wrangler dev",
+    "cf:deploy": "npm run build && wrangler deploy",
+    "cf:migrate:local": "wrangler d1 migrations apply enive --local",
+    "cf:migrate": "wrangler d1 migrations apply enive --remote",
+    "optimize-images": "node scripts/optimize-images.mjs",
+    "test": "node --test cloudflare/tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.3",
+    "vite": "^7.1.1",
+    "wrangler": "^4.34.0"
+  },
+  "dependencies": {
+    "jose": "^6.2.12"
+  }
+}

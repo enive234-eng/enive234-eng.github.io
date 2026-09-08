@@ -3207,6 +3207,52 @@ body {
 .before-after-pair {
   background: #392b26;
 }
+
+/* VIP lead offer */
+.lead-offer {
+  width: min(920px, calc(100% - 32px));
+  max-height: min(760px, calc(100dvh - 32px));
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: #f8f3ee;
+  color: #2d2521;
+  box-shadow: 0 30px 90px rgba(32, 22, 18, .35);
+  overflow: auto;
+}
+.lead-offer::backdrop { background: rgba(22, 16, 14, .68); backdrop-filter: blur(5px); }
+.lead-offer[open] { display: grid; grid-template-columns: .78fr 1.22fr; animation: lead-in .35s ease both; }
+.lead-offer-art { min-height: 100%; padding: 54px 42px; display: flex; flex-direction: column; justify-content: space-between; color: #fffaf5; background: linear-gradient(150deg, rgba(45,37,33,.2), rgba(45,37,33,.85)), url('/assets/images/ritual-editorial.webp') center/cover; }
+.lead-offer-art > span { font: 400 4.5rem/1 var(--serif); letter-spacing: -.05em; }
+.lead-offer-art p { margin: 0; font-size: .78rem; line-height: 1.7; letter-spacing: .16em; text-transform: uppercase; }
+.lead-offer-body { position: relative; padding: 48px 50px 42px; }
+.lead-offer-close { position: absolute; top: 15px; right: 18px; width: 38px; height: 38px; border: 0; background: transparent; color: inherit; font: 300 2rem/1 sans-serif; cursor: pointer; }
+.lead-offer h2 { margin: 8px 0 10px; font: 400 clamp(2.3rem, 5vw, 4.1rem)/.98 var(--serif); letter-spacing: -.045em; }
+.lead-offer-copy { margin: 0 0 25px; color: #6f625b; line-height: 1.55; }
+.lead-offer form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.lead-offer form > label:first-child, .lead-offer form > label:nth-child(4), .lead-offer form > button, .lead-offer-status { grid-column: 1/-1; }
+.lead-offer label:not(.lead-consent) { display: grid; gap: 7px; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.lead-offer input:not([type=checkbox]) { width: 100%; min-height: 50px; padding: 0 14px; border: 1px solid #cfc2b9; border-radius: 0; background: #fff; color: #2d2521; font: inherit; text-transform: none; letter-spacing: 0; }
+.lead-offer input:focus { outline: 2px solid #9b6a5c; outline-offset: 1px; }
+.lead-consent { display: flex; gap: 9px; color: #756a64; font-size: .68rem; line-height: 1.45; }
+.lead-consent input { flex: 0 0 auto; margin-top: 3px; accent-color: #9b6a5c; }
+.lead-offer-submit { min-height: 54px; border: 0; background: #8b6256; color: white; font: 700 .77rem/1 sans-serif; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+.lead-offer-submit:disabled { opacity: .65; }
+.lead-offer-dismiss { border: 0; background: transparent; color: #8a7f79; text-decoration: underline; cursor: pointer; }
+.lead-offer-status { min-height: 1.2em; margin: 0; color: #9b362f; font-size: .8rem; }
+.lead-offer-success { min-height: 470px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.lead-offer-success > span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #8b6256; color: white; font-size: 1.4rem; }
+.lead-offer-success button { margin-top: 18px; padding: 16px 24px; border: 0; background: #2d2521; color: white; cursor: pointer; }
+@keyframes lead-in { from { opacity: 0; transform: translateY(18px) scale(.985); } }
+@media (max-width: 700px) {
+  .lead-offer[open] { display: block; }
+  .lead-offer-art { min-height: 150px; padding: 24px; }
+  .lead-offer-art > span { font-size: 3rem; }
+  .lead-offer-body { padding: 32px 24px 26px; }
+  .lead-offer form { grid-template-columns: 1fr; }
+  .lead-offer form > * { grid-column: 1 !important; }
+  .lead-offer h2 { font-size: 2.5rem; }
+}
 .stories-hero {
   background: #e8d8cc;
   background-image: radial-gradient(
