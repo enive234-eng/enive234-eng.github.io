@@ -1785,3 +1785,97 @@ dialog {
 
 /* Contain absolutely positioned screen-reader labels within scrolling tables. */
 .table-wrap { position: relative; }
+
+#home-slides fieldset {border:0; min-width:0; padding:0; margin:0}
+#home-slides .slide-options, #home-slides .slide-actions {
+  display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; margin-block:1rem;
+}
+#home-slides .slide-options label {display:flex; align-items:center; gap:.6rem; margin:0}
+#home-slides input[type=checkbox] {width:1.1rem; height:1.1rem; min-height:0}
+#home-slides input[type=number] {width:5rem}
+#home-slides .slide-row {
+  display:flex; gap:1.25rem; align-items:center; padding-top:1rem; border-top:1px solid #dacdc5;
+}
+#home-slides .slide-row>div {flex:1; min-width:0}
+#home-slides .slide-row img {object-fit:cover; border-radius:12px}
+#home-slides .slide-row input {width:100%; min-width:0; margin: .35rem 0 .7rem}
+#home-slides button:disabled {opacity:.45; cursor:default}
+@media(max-width:600px){
+  #home-slides .slide-row {display:block}
+  #home-slides .slide-row img {margin-bottom:.75rem}
+}
+
+.appearance-settings {
+  padding:1.2rem;
+  border:1px solid #d7c6b6;
+  border-radius:.75rem;
+  min-width:0;
+}
+.appearance-settings legend {padding:0 .4rem;font-weight:600}
+.appearance-settings > div {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
+  margin:1rem 0;
+  gap:1rem;
+}
+.appearance-settings .check {display:flex;align-items:center;gap:.7rem}
+.appearance-settings input[role=switch] {
+  appearance:none;
+  flex:none;
+  margin:0;
+  width:2.9rem;
+  height:1.6rem;
+  min-height:0;
+  padding:0;
+  border:none;
+  border-radius:2rem;
+  background:radial-gradient(circle at .8rem 50%,white .54rem,transparent .58rem),#81746d;
+  cursor:pointer;
+}
+.appearance-settings input[role=switch]:checked {
+  background:radial-gradient(circle at 2.1rem 50%,white .54rem,transparent .58rem),#502c30;
+}
+.appearance-settings :disabled {opacity:.6}
+.appearance-settings input[type=time] {min-width:0}
+.settings-live-preview:has(.site-copy-preview.night-sample) {background:#231919;color:#faf0e5}
+.site-copy-preview.night-sample :is(.kicker,em,small) {color:#f0cca3}
+.settings-live-preview:has(.site-copy-preview:not(.night-sample)) {background:#fcf8f1;color:#502c30}
+.site-copy-preview:not(.night-sample) :is(.kicker,em,small) {color:#93573e}
+.site-copy-preview:not(.night-sample) > p:not(.kicker) {color:#594842}
+.site-copy-preview:not(.night-sample) hr {border-color:#502c3040}
+
+.booking-report {margin-block:1.4rem}
+.booking-report summary {cursor:pointer;padding:.8rem 0;font-weight:600}
+.booking-report h3 {margin:1.2rem 0 .5rem}
+.booking-report table {width:100%;border-collapse:collapse;font-size:.88rem}
+.booking-report :is(th,td) {text-align:right;padding:.55rem .18rem;border-bottom:1px solid #b0907744}
+.booking-report th:first-child {text-align:left}
+.booking-report form {display:flex;flex-wrap:wrap;align-items:end;gap:.9rem;margin-top:1rem}
+.booking-report label {display:grid;gap:.4rem}
+.booking-report input {padding:.68rem;border:1px solid #b09077;border-radius:.45rem;max-width:100%}
+
+.visibility {display:grid;gap:1rem;min-width:0;overflow-wrap:anywhere}
+.visibility .panel {min-width:0;overflow:auto}
+.visibility :is(h2,h3,p) {margin-block:.65rem}
+.vis-counts,.vis-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.8rem;margin-block:1rem}
+.vis-counts div,.vis-snippet {background:#f8f1e9;color:#49282b;padding:1.1rem;border-radius:1rem}
+.vis-counts b {display:block;font:600 2.25rem Georgia,serif}
+.vis-snippet {margin-block:1rem;max-width:44rem}
+.visibility label:not(.check) {display:grid;gap:.4rem;min-width:0}
+.visibility .wide {grid-column:1/-1}
+.visibility :is(input:not([type=checkbox]),select,textarea) {width:100%;min-width:0;padding:.8rem;border-radius:.65rem;border:1px solid #c9b5a2;background:#fff;color:#342625;font:inherit}
+.visibility textarea {min-height:6rem}
+.visibility button {margin:.75rem 0}
+.vis-links {display:flex;gap:1rem;flex-wrap:wrap;margin-block:1rem}
+.visibility a {text-decoration:underline;text-underline-offset:.2em}
+.visibility summary {cursor:pointer}
+.visibility table {width:100%;font-size:.88rem}
+.visibility :is(th,td) {padding:.5rem;text-align:left}
+
+.local-presence {padding:1rem;background:#fcf7ef;border:1px solid #e2ceba;border-radius:12px;min-width:0}
+.local-presence summary {cursor:pointer;font-weight:650;color:#502c30}
+.local-presence h3 {font:500 1.4rem Georgia,serif;margin:1.6rem 0 .5rem}
+.local-presence p {font-size:.9rem;line-height:1.6}
+.local-presence textarea {width:100%;resize:vertical}
+.local-presence [hidden] {display:none}
+.local-presence button:disabled {opacity:.55;cursor:not-allowed}

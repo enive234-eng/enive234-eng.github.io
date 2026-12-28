@@ -1,3 +1,6 @@
+@import "./edition.css";
+@import "./evening.css";
+
 /*
  * ENIVÈ final refinement layer
  * Shared responsive, accessibility and interaction corrections live here so
@@ -371,9 +374,9 @@ body:not(.admin-body) img {
   .mobile-services-group > div {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    max-height: 30dvh;
+    max-height: none;
     padding: 0 0.85rem 0.75rem 3rem;
-    overflow-y: auto;
+    overflow: visible;
   }
 
   .mobile-services-group a {
@@ -963,6 +966,14 @@ body:not(.admin-body) img {
 body:not(.admin-body) .service-experience-list > .eyebrow { color: #e2b69f; }
 body:not(.admin-body) .service-faq-editorial .eyebrow { color: #805441; }
 body:not(.admin-body) .footer-compact-head .footer-book { background: #9e593f; }
-.lead-offer-trigger { position: fixed; right: 1rem; bottom: calc(6rem + env(safe-area-inset-bottom)); z-index: 45; min-height: 44px; padding: .7rem 1rem; border: 1px solid #9e593f; border-radius: 999px; background: #fffaf4; color: #693f30; font: 500 .8rem var(--sans); cursor: pointer; box-shadow: 0 3px 14px #00000014; }
-.lead-offer-trigger:focus-visible { outline: 3px solid #693f30; outline-offset: 3px; }
 .lead-offer .lead-offer-dismiss { color: #6d625b; }
+
+/* Keep the lead article close to the journal heading. */
+#main[data-page="blog"] .journal-hero {
+  min-height:0;
+  padding-block:clamp(2.5rem,5vw,5rem);
+}
+#main[data-page="blog"] .journal-hero h1 {font-size:clamp(2.65rem,6.3vw,6rem);text-wrap:balance}
+#main[data-page="blog"] .journal-hero::before {display:none}
+#main[data-page="blog"] .journal-section {padding-top:clamp(1.25rem,3vw,3rem)}
+#blog-grid .journal-card[hidden] {display:none}

@@ -1,0 +1,41 @@
+/* A monochrome arrow with the consultation mark's four-point star. */
+enive-arrow {
+  --bearing: 0deg;
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.5 17.5 19.5 4.5M10.5 4.5h9v9' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M6 4Q6.6 7.4 10 8Q6.6 8.6 6 12Q5.4 8.6 2 8Q5.4 7.4 6 4'/%3E%3C/svg%3E");
+  display:inline-block;
+  position:relative;
+  width:clamp(17px,1.45em,25px);
+  aspect-ratio:1;
+  flex:none;
+  vertical-align:middle;
+  pointer-events:none;
+  transform:rotate(var(--bearing));
+}
+enive-arrow[next] {--bearing:45deg}
+enive-arrow[back] {--bearing:225deg}
+enive-arrow[down] {--bearing:135deg}
+enive-arrow[up] {--bearing:-45deg}
+enive-arrow::before, enive-arrow::after {
+  content:"";
+  position:absolute;
+  inset:0;
+}
+enive-arrow::before {
+  background:currentColor;
+  -webkit-mask:var(--mark) center/contain no-repeat;
+  mask:var(--mark) center/contain no-repeat;
+}
+enive-arrow::after {
+  border:1px solid currentColor;
+  border-right-color:transparent;
+  border-radius:50%;
+  transform:rotate(-45deg);
+  opacity:.48;
+}
+:is(.footer-link-icon,.footer-book i,.service-row-arrow,.services-menu i,.treatment-menu i) enive-arrow::after {display:none}
+.footer-link-icon-arrow enive-arrow {width:74%}
+:is(.ev-button,.book-link,.btn) enive-arrow {width:1.65em}
+@media (prefers-reduced-motion:no-preference) {
+  enive-arrow::before {transition:transform .25s ease}
+  :is(a,button):is(:hover,:focus-visible) enive-arrow::before {transform:translate(5%,-5%)}
+}

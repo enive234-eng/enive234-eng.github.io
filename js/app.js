@@ -1,7 +1,18 @@
-import { normalizeCategory, renderServiceHtml } from "./service-renderer.js";
+import {galleryFallbackItems} from "./gallery-items.js";
+import {monitorBooking} from "./booking-events.js";
+import {journalStory} from "./education.js";
+import {showGuestLinks} from "./guest-links.js";
+import {planner} from "./visit-planner.js";
+import { startAppearance } from "./appearance.js";
+import { initHero } from "./hero-slides.js";
+import { studioMap } from "./studio-map.js";
+import { finder, entries, treatmentPage } from "./discovery.js";
+import { normalizeCategory, renderServiceHtml, stars } from "./service-renderer.js";
 import { BOOKING_URL, services, nav } from "./content.js";
-import { getClient } from "./supabase.js";
+import { getClient, isConfigured } from "./supabase.js";
 import {
+  initialSite,serverMetadata,relatedTreatment,
+  guideFaqs,
   fetchServiceCatalog,
   fetchFeaturedTestimonials,
   fetchPublishedTestimonials,
@@ -22,12 +33,32 @@ import { initLeadOffer } from "./lead-offer.js";
 const header = document.querySelector("#site-header"),
   footer = document.querySelector("#site-footer");
 
+// Logo stamps can be inserted after navigation content loads. Image errors
+// don't bubble, so capture them and also check any already finished requests.
+const logoSelector = ".brand img, .mobile-menu-brand img, .brand-stamp img, .ev-portrait figcaption img";
+function showLogoFallback(image) {
+  const stamp = image.parentElement;
+  const wordmark = stamp.querySelector(".brand-fallback");
+  if (wordmark) wordmark.hidden = false;
+  else stamp.classList.add("brand-stamp-fallback");
+  image.remove();
+}
+document.addEventListener("error", ({target}) => {
+  if (target instanceof HTMLImageElement && target.matches(logoSelector)) {
+    showLogoFallback(target);
+  }
+}, true);
+document.querySelectorAll(logoSelector).forEach(image => {
+  if (image.complete && !image.naturalWidth) showLogoFallback(image);
+});
+
 if (!document.querySelector('meta[name="theme-color"]')) {
   const theme = document.createElement("meta");
   theme.name = "theme-color";
   theme.content = "#9b6a5c";
   document.head.appendChild(theme);
 }
+const updateAppearance = startAppearance(initialSite);
 if (!document.querySelector('link[rel~="icon"]')) {
   const icon = document.createElement("link");
   icon.rel = "icon";
@@ -44,8 +75,8 @@ if (!document.querySelector('link[rel="apple-touch-icon"]')) {
 if (document.querySelector(".service-detail"))
   document.body.classList.add("service-detail-page");
 const footerIcon = (kind) => {
+  if (kind === "arrow") return '<span class="footer-link-icon footer-link-icon-arrow" aria-hidden="true"><enive-arrow out aria-hidden=true></enive-arrow></span>';
   const paths = {
-    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     pin: '<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
     phone:
       '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.69 2.8a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.33 1.84.56 2.8.69A2 2 0 0 1 22 16.92Z"/>',
@@ -53,12 +84,17 @@ const footerIcon = (kind) => {
     instagram:
       '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".7" fill="currentColor" stroke="none"/>',
   };
-  return `<span class="footer-link-icon footer-link-icon-${kind}" aria-hidden="true"><svg viewBox="0 0 24 24">${paths[kind] || paths.arrow}</svg></span>`;
+  return `<span class="footer-link-icon footer-link-icon-${kind}" aria-hidden="true"><svg viewBox="0 0 24 24">${paths[kind] || ""}</svg></span>`;
 };
 let publicSettings = null;
-const mainNav = nav.filter(([label]) => label !== "Blog");
+const mainNav = nav.filter(([label]) => label !== "Testimonials").map(([label,url]) => label === "Blog" ? ["Journal", url] : [label,url]);
 if (header)
-  header.innerHTML = `<div class="announcement" data-site-announcement>BY APPOINTMENT ONLY <span>·</span> MOBILE CONCIERGE ACROSS GREATER HOUSTON</div><header class="site-header"><nav class="nav" aria-label="Main navigation"><div class="nav-links">${mainNav
+  header.innerHTML = `<div class="announcement" data-site-announcement><div class="notice-track"><div class="notice-slides">
+    <div><strong>Sugar Land studio</strong> <em>By appointment only</em></div>
+    <div><strong>ENIVÈ at home</strong> <em>Across Greater Houston</em></div>
+    <div><strong>New to ENIVÈ?</strong> <em>Complimentary consultations</em></div>
+  </div></div>
+  <button class="notice-toggle" type="button" aria-label="Pause announcements"></button></div><header class="site-header"><nav class="nav" aria-label="Main navigation"><div class="nav-links">${mainNav
     .slice(0, 3)
     .map(
       ([n, u]) =>
@@ -66,12 +102,12 @@ if (header)
     )
     .join(
       "",
-    )}</div><a class="brand" href="/" aria-label="ENIVÈ home"><img src="/assets/images/brand/enive-logo.jpeg" alt="ENIVÈ Wellness & Aesthetics" width="64" height="64" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="brand-fallback" hidden>ENIVÈ<small>WELLNESS · AESTHETICS</small></span></a><div class="nav-right"><div class="nav-links">${mainNav
+    )}</div><a class="brand" href="/" aria-label="ENIVÈ home"><img src="/assets/images/brand/enive-logo.jpeg" alt="ENIVÈ Wellness & Aesthetics" width="64" height="64"><span class="brand-fallback" hidden>ENIVÈ<small>WELLNESS · AESTHETICS</small></span></a><div class="nav-right"><div class="nav-links">${mainNav
     .slice(3)
     .map(([n, u]) => `<a href="${u}">${n}</a>`)
     .join(
       "",
-    )}</div><a class="book-link" data-book href="${BOOKING_URL}" target="_blank" rel="noopener">Book a consultation →</a><button class="menu-btn" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu"><span></span><span></span><span></span></button></div></nav><div class="services-mega-menu" id="services-menu" hidden><nav aria-label="Service pages">${services.map((service) => `<a href="/pages/services/${service.slug}.html"><span>${service.name}</span><i aria-hidden="true">→</i></a>`).join("")}</nav></div></header><div class="mobile-menu" id="mobile-menu" aria-hidden="true" hidden><div class="mobile-menu-top"><a class="mobile-menu-brand" href="/" aria-label="ENIVÈ home"><img src="/assets/images/brand/enive-logo.jpeg" alt="" width="44" height="44"></a><div><span>ENIVÈ</span><small>Wellness & Aesthetics</small></div><button class="mobile-menu-close" type="button" data-menu-close aria-label="Close menu"><span></span><span></span></button></div><div class="mobile-menu-intro"><p class="eyebrow">The ENIVÈ experience</p><p>Care, <em>beautifully considered.</em></p></div><nav class="mobile-menu-links" aria-label="Mobile navigation">${mainNav
+    )}</div><a class="book-link" data-book href="${BOOKING_URL}" target="_blank" rel="noopener">Book a consultation <enive-arrow next aria-hidden=true></enive-arrow></a><button class="menu-btn" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu"><span></span><span></span><span></span></button></div></nav><div class="services-mega-menu" id="services-menu" hidden><nav aria-label="Service pages">${services.map((service) => `<a href="/pages/services/${service.slug}.html"><span>${service.name}</span><i aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></i></a>`).join("")}</nav></div></header><div class="mobile-menu" id="mobile-menu" aria-hidden="true" hidden><div class="mobile-menu-top"><a class="mobile-menu-brand" href="/" aria-label="ENIVÈ home"><img src="/assets/images/brand/enive-logo.jpeg" alt="" width="44" height="44"></a><div><span>ENIVÈ</span><small>Wellness & Aesthetics</small></div><button class="mobile-menu-close" type="button" data-menu-close aria-label="Close menu"><span></span><span></span></button></div><div class="mobile-menu-intro"><p class="eyebrow">The ENIVÈ experience</p><p>Care, <em>beautifully considered.</em></p></div><nav class="mobile-menu-links" aria-label="Mobile navigation">${mainNav
     .filter(([n]) => n !== "Services")
     .map(
       ([n, u], i) =>
@@ -79,20 +115,80 @@ if (header)
     )
     .join(
       "",
-    )}</nav><details class="mobile-services-group"><summary><span class="mobile-services-index">${String(mainNav.length).padStart(2, "0")}</span><span>Explore services</span><i aria-hidden="true">+</i></summary><div>${services.map((service) => `<a href="/pages/services/${service.slug}.html">${service.name}${footerIcon("arrow")}</a>`).join("")}</div></details><a class="mobile-book" data-book href="${BOOKING_URL}" target="_blank" rel="noopener"><span>Begin your consultation<small>Personalized, provider-led guidance</small></span>${footerIcon("arrow")}</a><p class="mobile-menu-note"><span>Provider-led care</span><span>Sugar Land · Greater Houston</span></p></div><button class="mobile-menu-backdrop" type="button" aria-label="Close menu" tabindex="-1"></button><a class="mobile-quick-book" data-book href="${BOOKING_URL}" target="_blank" rel="noopener"><span>Book consultation</span><span aria-hidden="true">→</span></a>`;
+    )}</nav><details class="mobile-services-group"><summary><span class="mobile-services-index">${String(mainNav.length).padStart(2, "0")}</span><span>Explore services</span><i aria-hidden="true">+</i></summary><div>${services.map((service) => `<a href="/pages/services/${service.slug}.html">${service.name}${footerIcon("arrow")}</a>`).join("")}</div></details><a class="mobile-book" data-book href="${BOOKING_URL}" target="_blank" rel="noopener"><span>Begin your consultation<small>Personalized, provider-led guidance</small></span>${footerIcon("arrow")}</a><p class="mobile-menu-note"><span>Provider-led care</span><span>Sugar Land · Greater Houston</span></p></div><button class="mobile-menu-backdrop" type="button" aria-label="Close menu" tabindex="-1"></button><a class="mobile-quick-book" data-book href="${BOOKING_URL}" target="_blank" rel="noopener"><span>Book consultation</span><span aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span></a>`;
+// Two identical groups make the halfway point a seamless loop.
+const notices = header?.querySelector(".notice-slides");
+if (notices) {
+  const repeat = notices.cloneNode(true);
+  repeat.setAttribute("aria-hidden", "true");
+  notices.after(repeat);
+}
+const noticeToggle = header?.querySelector(".notice-toggle");
+noticeToggle?.addEventListener("click", () => {
+  const paused = noticeToggle.parentElement.classList.toggle("notice-paused");
+  noticeToggle.setAttribute("aria-label", paused ? "Play announcements" : "Pause announcements");
+});
 if (footer)
-  footer.innerHTML = `<footer class="site-footer footer-compact"><div class="footer-glow" aria-hidden="true"></div><section class="footer-compact-head" aria-labelledby="footer-heading"><div><p class="footer-kicker">Your care, beautifully considered</p><h2 id="footer-heading">Begin with confidence.<br><em>Leave feeling like you.</em></h2><p class="footer-intro">A calm, personal approach to aesthetics and wellness—guided by expertise, shaped around you.</p></div><a class="footer-book" data-book href="${BOOKING_URL}" target="_blank" rel="noopener"><span>Start your consultation</span><i aria-hidden="true">→</i></a></section><div class="footer-top"><div class="footer-about"><p class="footer-kicker">The ENIVÈ standard</p><p>Clinical expertise.<br><em>Boutique attention.</em></p><div class="footer-status"><i></i><span>Accepting appointments</span></div></div><nav class="footer-col" aria-label="Footer navigation"><h3>Explore</h3>${nav.map(([n, u], i) => `<a${["Gallery", "Testimonials"].includes(n) ? ' class="footer-secondary-link"' : ""} href="${u}">${n}${footerIcon("arrow")}</a>`).join("")}</nav><div class="footer-col"><h3>Visit</h3><p data-business-address>202 Industrial Boulevard<br>Suite 302<br>Sugar Land, TX 77478</p><a data-business-directions href="https://maps.google.com/?q=202+Industrial+Boulevard+Suite+302+Sugar+Land+TX+77478" target="_blank" rel="noopener">Get directions ${footerIcon("pin")}</a></div><div class="footer-col"><h3>Connect</h3><a data-business-phone href="tel:+18327798731">(832) 779-8731 ${footerIcon("phone")}</a><a data-business-email href="mailto:hello@enivewellness.com">Email our team ${footerIcon("mail")}</a><a href="https://instagram.com/enivewellness" target="_blank" rel="noopener">Instagram ${footerIcon("instagram")}</a></div></div><div class="footer-bottom"><span>© ${new Date().getFullYear()} ENIVÈ Wellness & Aesthetics</span><nav aria-label="Legal"><a href="/pages/legal/privacy-policy.html">Privacy</a><a href="/pages/legal/terms-and-conditions.html">Terms</a><a href="/pages/legal/cancellation-no-show-policy.html">Cancellations</a><a href="/pages/legal/refund-policy.html">Refunds</a><a href="/pages/legal/hipaa-privacy-notice.html">HIPAA</a><a href="/pages/legal/medical-disclaimer.html">Medical disclaimer</a></nav></div></footer>`;
+  footer.innerHTML = `<footer class="site-footer footer-compact"><div class="footer-glow" aria-hidden="true"></div><section class="footer-compact-head" aria-labelledby="footer-heading"><div><p class="footer-kicker">Your care, beautifully considered</p><h2 id="footer-heading">Begin with confidence.<br><em>Leave feeling like you.</em></h2><p class="footer-intro">A calm, personal approach to aesthetics and wellness—guided by expertise, shaped around you.</p></div><a class="footer-book" data-book href="${BOOKING_URL}" target="_blank" rel="noopener"><span>Start your consultation</span><i aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></i></a></section><div class="footer-top"><div class="footer-about"><p class="footer-kicker">The ENIVÈ standard</p><p>Clinical expertise.<br><em>Boutique attention.</em></p><div class="footer-status"><i></i><span>Accepting appointments</span></div></div><nav class="footer-col" aria-label="Footer navigation"><h3>Explore</h3>${nav.map(([n, u], i) => `<a${["Gallery", "Testimonials"].includes(n) ? ' class="footer-secondary-link"' : ""} href="${u}">${n}${footerIcon("arrow")}</a>`).join("")}</nav><div class="footer-col"><h3>Visit</h3><p data-business-address>202 Industrial Boulevard<br>Suite 302<br>Sugar Land, TX 77478</p><a data-business-directions href="https://maps.google.com/?q=202+Industrial+Boulevard+Suite+302+Sugar+Land+TX+77478" target="_blank" rel="noopener">Get directions ${footerIcon("pin")}</a></div><div class="footer-col"><h3>Connect</h3><a data-business-phone href="tel:+18327798731">(832) 779-8731 ${footerIcon("phone")}</a><a data-business-email href="mailto:hello@enivewellness.com">Email our team ${footerIcon("mail")}</a><a href="https://instagram.com/enivewellness" target="_blank" rel="noopener">Instagram ${footerIcon("instagram")}</a></div></div><div class="footer-bottom"><span>© ${new Date().getFullYear()} ENIVÈ Wellness & Aesthetics</span><nav aria-label="Legal"><a href="/pages/legal/privacy-policy.html">Privacy</a><a href="/pages/legal/terms-and-conditions.html">Terms</a><a href="/pages/legal/cancellation-no-show-policy.html">Cancellations</a><a href="/pages/legal/refund-policy.html">Refunds</a><a href="/pages/legal/hipaa-privacy-notice.html">HIPAA</a><a href="/pages/legal/medical-disclaimer.html">Medical disclaimer</a></nav></div></footer>`;
 footer
   ?.querySelector(".footer-about")
   ?.insertAdjacentHTML(
     "afterbegin",
-    '<span class="brand-stamp brand-stamp-footer" aria-hidden="true"><img src="/assets/images/brand/enive-logo.jpeg" alt="" width="84" height="84" loading="lazy" onerror="this.remove();this.parentElement.classList.add(\'brand-stamp-fallback\')"></span>',
+    '<span class="brand-stamp brand-stamp-footer" aria-hidden="true"><img src="/assets/images/brand/enive-logo.jpeg" alt="" width="84" height="84" loading="lazy"></span>',
   );
+let chatCatalog = services;
+function addContactActions() {
+  const top = footer?.querySelector(".footer-top");
+  if (!top) return;
+  const address = top.querySelector("[data-business-address]");
+  top.insertAdjacentHTML("beforebegin", `
+    <div class="contact-actions" id="reach-us">
+      <a href="tel:+18327798731" data-call-action>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h4l2 5-3 2a16 16 0 0 0 7 7l2-3 5 2v4a2 2 0 0 1-2 2C10 21 3 14 2 5a2 2 0 0 1 2-2Z"/></svg>
+        Call us
+      </a>
+      <button type="button" aria-haspopup="dialog" aria-controls="studio-chat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 8 0 0 1-9 8 10 10 0 0 1-4-.8L3 21l1.5-5.5A9 8 0 1 1 21 11Z"/><path d="M8 11h.2m3.8 0h.2m3.8 0h.2" stroke-width="2.5"/></svg>
+        <span class="contact-mobile-label">Chat with us</span><span class="contact-desktop-label">Ask Us</span>
+      </button>
+    </div>`);
+  const row = top.previousElementSibling;
+  const call = row.querySelector("a");
+  const chat = row.querySelector("button");
+  if (address) call.after(address);
+  const dock = document.createElement("div");
+  dock.id = "mobile-contact";
+  dock.innerHTML = '<a data-book target="_blank" rel="noopener" aria-label="Book consultation">Book</a>';
+  document.body.append(dock);
+  dock.prepend(call);
+  dock.append(chat);
+  // Fetch the guide and its language models only when a visitor needs chat.
+  let openChat;
+  chat.onclick = async () => {
+    if (chat.hasAttribute("aria-busy")) return;
+    chat.setAttribute("aria-busy","true");
+    try {
+      if (!openChat) {
+        const {createStudioChat} = await import("./studio-chat.js");
+        openChat = createStudioChat(() => ({
+          catalog: chatCatalog, business: publicSettings?.business, faqs: guideFaqs,
+        }), bindContactForm);
+      }
+      openChat();
+    } catch {
+      location.assign("/pages/contact.html");
+    } finally {
+      chat.removeAttribute("aria-busy");
+    }
+  };
+}
+addContactActions();
 document.querySelectorAll("[data-book]").forEach((a) => {
-  a.href = BOOKING_URL;
+  a.href = a.getAttribute("href") || BOOKING_URL;
   a.target = "_blank";
-  a.rel = "noopener";
+  a.rel = "noopener noreferrer";
 });
+if (isConfigured) monitorBooking(()=>publicSettings?.business?.booking_url || BOOKING_URL);
 const normalizePath = (path) => (path || "/").replace(/\/$/, "") || "/";
 const currentPath = normalizePath(location.pathname);
 document
@@ -339,21 +435,13 @@ document.addEventListener(
   },
   true,
 );
-const quickBook = document.querySelector(".mobile-quick-book"),
-  heroBook = document.querySelector(".hero-premium [data-book]");
-if (quickBook) {
-  const showQuickBook = (show) =>
-    document.body.classList.toggle("quick-book-visible", show);
-  if (heroBook)
-    new IntersectionObserver(
-      ([entry]) => showQuickBook(!entry.isIntersecting),
-      { threshold: 0.1 },
-    ).observe(heroBook);
-  else {
-    const updateQuickBook = () => showQuickBook(scrollY > 320);
-    addEventListener("scroll", updateQuickBook, { passive: true });
-    updateQuickBook();
-  }
+if (document.querySelector("#mobile-contact")) {
+  const showQuickBook = show => document.body.classList.toggle("quick-book-visible",show);
+  const primary=document.querySelector(".ev-cover [data-book],.ev-detail [data-book],.service-detail .detail-hero a[data-book]");
+  if(primary){
+    new IntersectionObserver(([entry])=>showQuickBook(entry.intersectionRatio<0.6),
+      {threshold:[0,0.6],rootMargin:"-80px 0px -70px"}).observe(primary);
+  }else showQuickBook(true);
   if (footer)
     new IntersectionObserver(
       ([entry]) =>
@@ -389,18 +477,18 @@ const serviceImage = (s) =>
   s.image_path ? storageUrl("service-images", s.image_path) : "";
 const card = (s, i) => {
   const image = serviceImage(s);
-  return `<a class="service-card${image ? " has-image" : ""}" data-number="${String(i + 1).padStart(2, "0")}" href="${serviceUrl(s)}">${image ? `<div class="service-card-image"><img src="${image}" alt="" width="480" height="320" loading="lazy"></div>` : ""}<div class="service-icon">${escapeHtml(s.name.charAt(0))}</div><h3>${escapeHtml(s.name)}</h3><p>${escapeHtml(s.short)}</p><span class="text-link">Explore treatment <svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></a>`;
+  return `<a class="service-card${image ? " has-image" : ""}" data-number="${String(i + 1).padStart(2, "0")}" href="${serviceUrl(s)}">${image ? `<div class="service-card-image"><img src="${image}" alt="" width="480" height="320" loading="lazy"></div>` : ""}<div class="service-icon">${escapeHtml(s.name.charAt(0))}</div><h3>${escapeHtml(s.name)}</h3><p>${escapeHtml(s.short)}</p><span class="text-link">Explore treatment <enive-arrow next aria-hidden=true></enive-arrow></span></a>`;
 };
 const serviceRow = (s, i) => {
   const image = serviceImage(s);
-  return `<a class="service-row${image ? " has-image" : ""}" data-care="${serviceGroup(s)}" href="${serviceUrl(s)}">${image ? `<div class="service-row-image"><img src="${image}" alt="" width="640" height="360" loading="lazy"></div>` : ""}<div class="service-row-top"><span class="service-number">${String(i + 1).padStart(2, "0")}</span><span class="service-category">${escapeHtml(serviceLabel(s))}</span><span class="service-row-arrow" aria-hidden="true">→</span></div><div class="service-row-copy"><h2>${escapeHtml(s.name)}</h2><p>${escapeHtml(s.short)}</p>${
+  return `<a class="service-row${image ? " has-image" : ""}" data-care="${serviceGroup(s)}" href="${serviceUrl(s)}">${image ? `<div class="service-row-image"><img src="${image}" alt="" width="640" height="360" loading="lazy"></div>` : ""}<div class="service-row-top"><span class="service-number">${String(i + 1).padStart(2, "0")}</span><span class="service-category">${escapeHtml(serviceLabel(s))}</span><span class="service-row-arrow" aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span></div><div class="service-row-copy"><h2>${escapeHtml(s.name)}</h2><p>${escapeHtml(s.short)}</p>${
     s.benefits?.length
       ? `<ul>${s.benefits
           .slice(0, 3)
           .map((b) => `<li>${escapeHtml(b)}</li>`)
           .join("")}</ul>`
       : ""
-  }</div><span class="service-row-action">Discover this service <i aria-hidden="true">→</i></span></a>`;
+  }</div><span class="service-row-action">Discover this service <i aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></i></span></a>`;
 };
 const grid = document.querySelector("#service-grid");
 if (grid) grid.innerHTML = services.slice(1, 5).map(card).join("");
@@ -483,7 +571,7 @@ async function renderService() {
     faqs = s.faqs?.length ? s.faqs : defaultFaqs;
   if (s.seo_title) document.title = s.seo_title;
   if (s.seo_description) setMeta("description", s.seo_description);
-  root.innerHTML = `<header class="detail-hero detail-hero-premium"><a class="detail-back" href="/services.html"><span aria-hidden="true">←</span> All services</a><div class="detail-hero-main"><div class="detail-hero-copy"><p class="eyebrow">${escapeHtml(serviceLabel(s))} · ${String(serviceIndex).padStart(2, "0")}</p><h1>${escapeHtml(s.name)}</h1><p class="lede">${escapeHtml(s.short)}</p><div class="detail-hero-actions"><a class="btn" href="${BOOKING_URL}" target="_blank" rel="noopener">Book a consultation</a><a class="text-link" href="#treatment-menu">View treatment menu <span aria-hidden="true">↓</span></a></div></div><div class="detail-hero-mark${heroImage ? " has-image" : ""}">${heroImage ? `<img src="${heroImage}" alt="${escapeHtml(s.name)}" width="640" height="800">` : `<span aria-hidden="true">${escapeHtml(s.name.charAt(0))}</span><small>ENIVÈ · PERSONALIZED CARE</small>`}</div></div><div class="detail-hero-facts"><span>Medical provider-led</span><i></i><span>Individualized planning</span><i></i><span>Sugar Land, Texas</span></div></header><section class="section detail-body detail-body-premium"><aside class="detail-aside"><p class="eyebrow">The ENIVÈ approach</p><h2>Considered care,<br><em>chosen for you.</em></h2><p>Recommendations are based on your goals, preferences, relevant health information and provider assessment.</p><a class="text-link" href="/pages/about.html">Our philosophy <span aria-hidden="true"><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></a></aside><div class="detail-content"><section class="detail-intro-block"><p class="detail-intro">${escapeHtml(s.intro)}</p><div class="detail-section-title"><p class="eyebrow">What this care may support</p><h2>Potential benefits</h2></div><div class="benefit-list">${s.benefits.map((b, i) => `<div class="benefit"><span class="service-number">${String(i + 1).padStart(2, "0")}</span><h3>${escapeHtml(b)}</h3></div>`).join("")}</div></section><section class="treatment-menu" id="treatment-menu"><div class="detail-section-title"><div><p class="eyebrow">Options & pricing</p><h2>Treatment menu</h2></div><p>Final recommendations and pricing are confirmed after appropriate provider assessment.</p></div><div class="price-table-wrap"><table class="price-table" aria-label="${escapeHtml(s.name)} treatment prices"><tbody>${s.items.map(([n, p, image, description], i) => `<tr><td>${image ? `<img class="treatment-thumb" src="${storageUrl("service-images", image)}" alt="" width="64" height="64" loading="lazy">` : ""}<span>${String(i + 1).padStart(2, "0")}</span><div>${escapeHtml(n)}${description ? `<small>${escapeHtml(description)}</small>` : ""}</div></td><td>${escapeHtml(p)}</td></tr>`).join("")}</tbody></table></div><p class="pricing-note"><span aria-hidden="true">◇</span> Pricing may vary by individualized treatment plan. Consultation requirements apply where noted.</p></section><section class="service-faq"><div class="detail-section-title"><p class="eyebrow">Good to know</p><h2>Frequently asked</h2></div><div class="faq">${faqs.map((item) => `<details><summary>${escapeHtml(item.question)}</summary><p>${escapeHtml(item.answer)}</p></details>`).join("")}</div></section></div></section><section class="section sand related-services"><div class="section-head"><div><p class="eyebrow">Continue exploring</p><h2>You may also like</h2></div><a class="text-link" href="/services.html">View all services <span aria-hidden="true"><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></a></div><div class="service-grid related-grid">${related.map(card).join("")}</div></section>`;
+  root.innerHTML = `<header class="detail-hero detail-hero-premium"><a class="detail-back" href="/services.html"><span aria-hidden="true"><enive-arrow back aria-hidden=true></enive-arrow></span> All services</a><div class="detail-hero-main"><div class="detail-hero-copy"><p class="eyebrow">${escapeHtml(serviceLabel(s))} · ${String(serviceIndex).padStart(2, "0")}</p><h1>${escapeHtml(s.name)}</h1><p class="lede">${escapeHtml(s.short)}</p><div class="detail-hero-actions"><a class="btn" href="${BOOKING_URL}" target="_blank" rel="noopener">Book a consultation</a><a class="text-link" href="#treatment-menu">View treatment menu <span aria-hidden="true"><enive-arrow down aria-hidden=true></enive-arrow></span></a></div></div><div class="detail-hero-mark${heroImage ? " has-image" : ""}">${heroImage ? `<img src="${heroImage}" alt="${escapeHtml(s.name)}" width="640" height="800">` : `<span aria-hidden="true">${escapeHtml(s.name.charAt(0))}</span><small>ENIVÈ · PERSONALIZED CARE</small>`}</div></div><div class="detail-hero-facts"><span>Medical provider-led</span><i></i><span>Individualized planning</span><i></i><span>Sugar Land, Texas</span></div></header><section class="section detail-body detail-body-premium"><aside class="detail-aside"><p class="eyebrow">The ENIVÈ approach</p><h2>Considered care,<br><em>chosen for you.</em></h2><p>Recommendations are based on your goals, preferences, relevant health information and provider assessment.</p><a class="text-link" href="/pages/about.html">Our philosophy <span aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span></a></aside><div class="detail-content"><section class="detail-intro-block"><p class="detail-intro">${escapeHtml(s.intro)}</p><div class="detail-section-title"><p class="eyebrow">What this care may support</p><h2>Potential benefits</h2></div><div class="benefit-list">${s.benefits.map((b, i) => `<div class="benefit"><span class="service-number">${String(i + 1).padStart(2, "0")}</span><h3>${escapeHtml(b)}</h3></div>`).join("")}</div></section><section class="treatment-menu" id="treatment-menu"><div class="detail-section-title"><div><p class="eyebrow">Options & pricing</p><h2>Treatment menu</h2></div><p>Final recommendations and pricing are confirmed after appropriate provider assessment.</p></div><div class="price-table-wrap"><table class="price-table" aria-label="${escapeHtml(s.name)} treatment prices"><tbody>${s.items.map(([n, p, image, description], i) => `<tr><td>${image ? `<img class="treatment-thumb" src="${storageUrl("service-images", image)}" alt="" width="64" height="64" loading="lazy">` : ""}<span>${String(i + 1).padStart(2, "0")}</span><div>${escapeHtml(n)}${description ? `<small>${escapeHtml(description)}</small>` : ""}</div></td><td>${escapeHtml(p)}</td></tr>`).join("")}</tbody></table></div><p class="pricing-note"><span aria-hidden="true">◇</span> Pricing may vary by individualized treatment plan. Consultation requirements apply where noted.</p></section><section class="service-faq"><div class="detail-section-title"><p class="eyebrow">Good to know</p><h2>Frequently asked</h2></div><div class="faq">${faqs.map((item) => `<details><summary>${escapeHtml(item.question)}</summary><p>${escapeHtml(item.answer)}</p></details>`).join("")}</div></section></div></section><section class="section sand related-services"><div class="section-head"><div><p class="eyebrow">Continue exploring</p><h2>You may also like</h2></div><a class="text-link" href="/services.html">View all services <span aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span></a></div><div class="service-grid related-grid">${related.map(card).join("")}</div></section>`;
 }
 
 async function renderServiceExperience() {
@@ -499,7 +587,7 @@ async function renderServiceExperience() {
     available.find((item) => item.slug === slug) ||
     services.find((item) => item.slug === slug) ||
     services[0];
-  if (service.seo_title) document.title = service.seo_title;
+  if (service.seo_title) document.title = serverMetadata.title || service.seo_title;
   if (service.seo_description) setMeta("description", service.seo_description);
   setMeta("og:title", document.title, true);
   setMeta("og:description", document.querySelector('meta[name="description"]')?.content || "", true);
@@ -507,7 +595,7 @@ async function renderServiceExperience() {
   const treatments = service.items?.length
     ? service.items
     : [[service.name, "Consultation", "", service.short]];
-  if (!root.hasAttribute("data-server-rendered")) root.innerHTML = renderServiceHtml(service, available, serviceReviews);
+  if (!root.hasAttribute("data-server-rendered")) root.innerHTML = renderServiceHtml(service, available, serviceReviews, BOOKING_URL, false);
 
   root
     .querySelector(".service-experience-list")
@@ -515,7 +603,9 @@ async function renderServiceExperience() {
       const button = event.target.closest("[data-treatment-index]");
       if (!button) return;
       const index = Number(button.dataset.treatmentIndex);
-      const [name, price, , description] = treatments[index];
+      const [name, price, , description, slug] = treatments[index];
+      const visit = root.querySelector("[data-visit]");
+      if (visit) visit.href = "/treatments/" + slug;
       root
         .querySelectorAll("[data-treatment-index]")
         .forEach((item) => {
@@ -557,7 +647,7 @@ async function renderPage() {
   if (view === "about") {
     const [managed, profiles] = await Promise.all([fetchPageContent("about"), fetchPublishedProviders()]);
     root.innerHTML = aboutExperience(managed || {}, profiles);
-    if (managed?.seo_title) document.title = managed.seo_title;
+    if (managed?.seo_title) document.title = serverMetadata.title || managed.seo_title;
     if (managed?.seo_description) setMeta("description", managed.seo_description);
     if (publicSettings) applyPublicSettings();
     if (location.hash === "#provider") root.querySelector("#provider")?.scrollIntoView();
@@ -566,7 +656,7 @@ async function renderPage() {
   if (managedSlugs[view]) {
     const managed = await fetchPageContent(managedSlugs[view]);
     if (managed) {
-      if (managed.seo_title) document.title = managed.seo_title;
+      if (managed.seo_title) document.title = serverMetadata.title || managed.seo_title;
       if (managed.seo_description)
         setMeta("description", managed.seo_description);
       root.innerHTML =
@@ -577,29 +667,35 @@ async function renderPage() {
   }
   enhanceEditorialPage(root, view);
   if (publicSettings) applyPublicSettings();
-  const form = root.querySelector("#contact-form");
+  bindContactForm(root.querySelector("#contact-form"));
+}
+
+function bindContactForm(form) {
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const status = form.querySelector("[role=status]");
+    const es=form.closest('[lang="es"]');
     if (form.elements.company?.value) {
       status.textContent = "Thank you. We’ll be in touch soon.";
       form.reset();
       return;
     }
-    const btn = form.querySelector("button");
-    btn.disabled = true;
-    const client = await getClient();
-    if (!client) {
-      status.textContent =
-        "Thank you. The form is ready to connect once Supabase environment settings are added.";
-      btn.disabled = false;
+    if (!isConfigured) {
+      status.textContent = "This preview cannot send messages. Please use the Cloudflare preview.";
       return;
     }
+    const btn = form.querySelector('button[type="submit"]');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    status.textContent = es ? "Enviando…" : "Sending…";
+    const client = await getClient();
     const { company, ...values } = Object.fromEntries(new FormData(form));
     const { error } = await client.from("contact_submissions").insert(values);
-    status.textContent = error
+    status.textContent = es
+      ? (error ? "No se pudo enviar el mensaje. Llámanos o escríbenos por correo." : "Mensaje recibido. Te responderemos por correo electrónico.")
+      : error
       ? "We could not send your message. Please call or email us."
-      : "Thank you. We’ll be in touch soon.";
+      : "Message received. We’ll reply by email.";
     if (!error) form.reset();
     btn.disabled = false;
   });
@@ -674,7 +770,7 @@ function providerExperience(profile = {}, photoPath = "") {
         <h1>${name}</h1>
         <p class="provider-credentials">${credentials}</p>
         <p class="provider-intro-line">Medical expertise with a personal point of view.</p>
-        <a class="text-link" href="#provider-biography">Explore her approach <span aria-hidden="true">↓</span></a>
+        <a class="text-link" href="#provider-biography">Explore her approach <span aria-hidden="true"><enive-arrow down aria-hidden=true></enive-arrow></span></a>
       </div>
       <div class="provider-signature-mark" aria-hidden="true"><span>É</span><small>Care, considered</small></div>
     </header>
@@ -696,68 +792,6 @@ function providerExperience(profile = {}, photoPath = "") {
     </section>`;
 }
 
-const galleryFallbackItems = [
-  {
-    title: "Confidence looks like you",
-    category: "Beauty",
-    image_path: "/assets/images/home-hero.webp",
-    alt_text: "Three women celebrating natural beauty in neutral tones",
-    is_featured: true,
-    is_local: true,
-  },
-  {
-    title: "The art of subtle refinement",
-    category: "Aesthetics",
-    image_path: "/assets/images/services/injectables-hero.webp",
-    alt_text: "Woman with luminous skin in a refined beauty portrait",
-    is_local: true,
-  },
-  {
-    title: "Progress, personally supported",
-    category: "Wellness",
-    image_path: "/assets/images/services/medical-weight-loss-hero.webp",
-    alt_text: "Provider-led wellness support in a refined professional setting",
-    is_local: true,
-  },
-  {
-    title: "Precision meets ease",
-    category: "Skin & Laser",
-    image_path: "/assets/images/services/laser-hair-removal-hero.webp",
-    alt_text: "Modern skin and laser care portrait",
-    is_local: true,
-  },
-  {
-    title: "A space designed to exhale",
-    category: "The Studio",
-    image_path: "/assets/images/gallery-studio-architecture.webp",
-    alt_text: "Serene cream consultation space with sculptural details",
-    design_slot: "studio",
-    is_local: true,
-  },
-  {
-    title: "Wellness, thoughtfully restored",
-    category: "Wellness",
-    image_path: "/assets/images/services/iv-hydration-hero.webp",
-    alt_text: "Calm wellness and hydration experience",
-    is_local: true,
-  },
-  {
-    title: "Every detail has intention",
-    category: "The Ritual",
-    image_path: "/assets/images/gallery-ritual-still-life.webp",
-    alt_text: "Warm travertine, folded linen and a considered wellness ritual",
-    design_slot: "ritual",
-    is_local: true,
-  },
-  {
-    title: "A quieter kind of luxury",
-    category: "The Ritual",
-    image_path: "/assets/images/gallery-water-glass.webp",
-    alt_text: "Luminous water reflections across pale travertine",
-    design_slot: "water",
-    is_local: true,
-  },
-];
 const galleryItemSrc = (item) =>
   item.is_local
     ? item.image_path
@@ -765,25 +799,11 @@ const galleryItemSrc = (item) =>
 const galleryFigure = (item, index) =>
   `<figure class="gallery-photo${item.is_featured || index === 0 ? " gallery-featured" : ""}${item.is_local ? " gallery-fallback" : ""}" data-gallery-category="${escapeHtml(item.category || "Gallery")}" data-gallery-index="${index}"><button type="button" class="gallery-open" aria-label="Open ${escapeHtml(item.title || item.category || "gallery image")}"><img${item.design_slot ? ` data-gallery-design="${item.design_slot}"` : ""} src="${galleryItemSrc(item)}" alt="${escapeHtml(item.alt_text)}" width="900" height="1100"${index ? ' loading="lazy"' : ' fetchpriority="high"'}><span class="gallery-overlay"><small>${escapeHtml(item.category || "The ENIVÈ experience")}</small><strong>${escapeHtml(item.title || "A considered detail")}</strong><i aria-hidden="true">${String(index + 1).padStart(2, "0")}</i></span></button></figure>`;
 
-const fallbackTestimonials = [
-  {
-    client_name: "ENIVÈ Client",
-    quote: "The care felt unrushed, warm and completely tailored to me.",
-    rating: 5,
-    is_featured: true,
-  },
-  {
-    client_name: "ENIVÈ Client",
-    quote:
-      "The provider’s expertise and honesty truly set the experience apart.",
-    rating: 5,
-  },
-];
 const testimonialStory = (testimonial, index) => {
-  const quote = testimonial.quote || "A thoughtful, personal experience.";
-  const rating = Math.max(1, Math.min(5, Number(testimonial.rating) || 5));
+  const quote = testimonial.quote;
+
   const length = quote.length > 180 ? "long" : quote.length > 100 ? "medium" : "short";
-  return `<blockquote class="story-card story-${length}${testimonial.is_featured ? " featured-story" : ""}"><div class="story-card-top"><span class="story-number">${String(index + 1).padStart(2, "0")}</span><div class="stars" aria-label="${rating} out of 5 stars">${"★".repeat(rating)}</div></div><span class="story-quote-mark" aria-hidden="true">“</span><p>“${escapeHtml(quote)}”</p><footer><cite>— ${escapeHtml(testimonial.client_name || "ENIVÈ Client")}</cite><span>Published with approval</span></footer></blockquote>`;
+  return `<blockquote class="story-card story-${length}${testimonial.is_featured ? " featured-story" : ""}"><div class="story-card-top"><span class="story-number">${String(index + 1).padStart(2, "0")}</span>${stars(testimonial.rating)}</div><span class="story-quote-mark" aria-hidden="true">“</span><p>“${escapeHtml(quote)}”</p><footer><cite>— ${escapeHtml(testimonial.client_name || "ENIVÈ Client")}</cite><span>Published with approval</span></footer></blockquote>`;
 };
 
 function enhanceEditorialPage(root, view) {
@@ -794,11 +814,11 @@ function enhanceEditorialPage(root, view) {
       initGalleryExperience(fallbackGrid, galleryFallbackItems);
   }
   if (view === "testimonials") {
-    const featured = fallbackTestimonials[0];
-    root.innerHTML = `<header class="stories-hero stories-hero-luxe"><div class="stories-hero-copy"><p class="eyebrow">The ENIVÈ client journal · 01</p><h1>Care remembered.<br><em>Confidence shared.</em></h1><p>Honest reflections from people who experienced thoughtful guidance, personalized attention and a calmer standard of care.</p><a class="text-link" href="#client-stories">Read their stories <span aria-hidden="true">↓</span></a><div class="stories-hero-values" aria-label="Our testimonial standards"><span>Client-approved</span><i></i><span>Shared respectfully</span><i></i><span>Individual experiences</span></div></div><aside class="stories-spotlight" aria-label="Featured client story"><div class="stories-spotlight-top"><span>Featured reflection</span><div class="stars" data-featured-rating aria-label="5 out of 5 stars">★★★★★</div></div><span class="stories-spotlight-mark" aria-hidden="true">“</span><blockquote><p data-featured-quote>“${escapeHtml(featured.quote)}”</p><footer><cite data-featured-client>— ${escapeHtml(featured.client_name)}</cite><span>Published with approval</span></footer></blockquote></aside><div class="stories-seal" aria-label="Published client stories"><strong data-testimonial-count>02</strong><span>Published<br>stories</span></div></header><div class="stories-signature-strip" aria-label="ENIVÈ care values"><span>Listen first</span><i></i><span>Guide with clarity</span><i></i><span>Care without pressure</span></div><section class="section stories-section stories-section-luxe" id="client-stories"><div class="stories-intro"><div><p class="eyebrow">In their words · 02</p><h2>Every experience<br><em>is personal.</em></h2></div><p>These reflections are published with client approval. Results and experiences vary, and every recommendation begins with an appropriate provider consultation.</p></div><div class="quotes stories-grid stories-grid-luxe" id="testimonial-grid" aria-live="polite">${fallbackTestimonials.map(testimonialStory).join("")}</div></section><section class="stories-close stories-close-luxe"><span class="brand-stamp" aria-hidden="true"><img src="/assets/images/brand/enive-logo.jpeg" alt="" width="88" height="88" loading="lazy"></span><p class="eyebrow">Your experience begins with a conversation</p><h2>Feel heard.<br><em>Move with clarity.</em></h2><p>Bring your goals and questions. We’ll help you understand what feels right for you.</p><a class="btn light" href="${BOOKING_URL}" target="_blank" rel="noopener">Begin your consultation</a></section>`;
+
+    root.innerHTML = `<header class="stories-hero stories-hero-luxe"><div class="stories-hero-copy"><p class="eyebrow">The ENIVÈ client journal · 01</p><h1>Care remembered.<br><em>Confidence shared.</em></h1><p>Honest reflections from people who experienced thoughtful guidance, personalized attention and a calmer standard of care.</p><a class="text-link" href="#client-stories">Read their stories <span aria-hidden="true"><enive-arrow down aria-hidden=true></enive-arrow></span></a><div class="stories-hero-values" aria-label="Our testimonial standards"><span>Client-approved</span><i></i><span>Shared respectfully</span><i></i><span>Individual experiences</span></div></div><aside hidden class="stories-spotlight" aria-label="Featured client story"><div class="stories-spotlight-top"><span>Featured reflection</span><div class="stars" data-featured-rating></div></div><span class="stories-spotlight-mark" aria-hidden="true">“</span><blockquote><p data-featured-quote></p><footer><cite data-featured-client></cite><span>Published with approval</span></footer></blockquote></aside><div hidden class="stories-seal" aria-label="Published client stories"><strong data-testimonial-count>0</strong><span>Published<br>stories</span></div></header><div class="stories-signature-strip" aria-label="ENIVÈ care values"><span>Listen first</span><i></i><span>Guide with clarity</span><i></i><span>Care without pressure</span></div><section class="section stories-section stories-section-luxe" id="client-stories"><div class="stories-intro"><div><p class="eyebrow">In their words · 02</p><h2>Every experience<br><em>is personal.</em></h2></div><p>These reflections are published with client approval. Results and experiences vary, and every recommendation begins with an appropriate provider consultation.</p></div><div class="quotes stories-grid stories-grid-luxe" id="testimonial-grid" aria-live="polite"></div></section><section class="stories-close stories-close-luxe"><span class="brand-stamp" aria-hidden="true"><img src="/assets/images/brand/enive-logo.jpeg" alt="" width="88" height="88" loading="lazy"></span><p class="eyebrow">Your experience begins with a conversation</p><h2>Feel heard.<br><em>Move with clarity.</em></h2><p>Bring your goals and questions. We’ll help you understand what feels right for you.</p><a class="btn light" href="${BOOKING_URL}" target="_blank" rel="noopener">Begin your consultation</a></section>`;
   }
   if (view === "blog")
-    root.innerHTML = `<header class="page-hero journal-hero"><p class="eyebrow">The ENIVÈ journal</p><h1>Read with<br><em>intention.</em></h1><p>Provider-led perspective on aesthetics, skin health and whole-person wellness—written to help you make informed choices.</p></header><section class="section journal-section"><div class="journal-intro"><div><p class="eyebrow">Ideas & guidance</p><h2>A thoughtful place<br><em>to learn.</em></h2></div><p>Explore clear, considered education before your consultation or return whenever a new question comes up.</p></div><nav class="journal-filter" id="blog-filter" aria-label="Filter journal articles" hidden></nav><div class="blog-grid journal-grid" id="blog-grid" aria-live="polite"><article class="journal-empty"><span aria-hidden="true">É</span><h3>The journal is being thoughtfully prepared.</h3><p>New provider-led articles will appear here as they are published.</p></article></div></section><section class="journal-close"><p class="eyebrow">Prefer a conversation?</p><h2>Bring us your<br><em>questions.</em></h2><a class="btn light" href="${BOOKING_URL}" target="_blank" rel="noopener">Book a consultation</a></section>`;
+    root.innerHTML = `<header class="page-hero journal-hero"><p class="eyebrow">The ENIVÈ journal</p><h1>The science of <em>skin.</em></h1><p>How treatments work, why results take time and what the evidence says about risks.</p></header><section class="section journal-section"><nav class="journal-filter" id="blog-filter" aria-label="Filter journal articles" hidden></nav><div class="blog-grid journal-grid" id="blog-grid" aria-live="polite"><article class="journal-empty"><span aria-hidden="true">É</span><h3>The journal is being thoughtfully prepared.</h3><p>New provider-led articles will appear here as they are published.</p></article></div></section><section class="journal-close"><p class="eyebrow">Prefer a conversation?</p><h2>Bring us your<br><em>questions.</em></h2><a class="btn light" href="${BOOKING_URL}" target="_blank" rel="noopener">Book a consultation</a></section>`;
 }
 const pages = {
   about: {
@@ -815,11 +835,11 @@ const pages = {
   },
   testimonials: {
     title: "Testimonials",
-    html: `<header class="page-hero"><p class="eyebrow">Client stories</p><h1>Care you can feel.<br><em>Trust you can share.</em></h1><p>Experiences shaped by listening, honesty and attention to the details that matter.</p></header><section class="section content-shell"><div class="section-head"><div><p class="eyebrow">In their words</p><h2>The experience,<br><em>remembered.</em></h2></div></div><div class="quotes"><blockquote><div class="stars">★★★★★</div><p>“The care felt unrushed, warm and completely tailored to me.”</p><cite>— ENIVÈ Client</cite></blockquote><blockquote><div class="stars">★★★★★</div><p>“Aisha’s expertise and honesty truly set the experience apart.”</p><cite>— ENIVÈ Client</cite></blockquote></div><p><small>Placeholder testimonials must be replaced with verified client-approved reviews before launch.</small></p></section>`,
+    html: "",
   },
   blog: {
     title: "Journal",
-    html: `<header class="page-hero"><p class="eyebrow">The ENIVÈ journal</p><h1>Education for your<br><em>wellness journey.</em></h1><p>Provider-led perspective to help you ask better questions and make informed choices.</p></header><section class="section"><div class="section-head"><div><p class="eyebrow">Ideas & guidance</p><h2>Read with<br><em>intention.</em></h2></div><p class="section-intro">Clear, thoughtful education about aesthetics, skin health and whole-person wellness.</p></div><div class="blog-grid" id="blog-grid">${["Your guide to a thoughtful consultation", "Hydration, energy and the role of IV therapy", "What natural-looking aesthetics really means"].map((x, i) => `<article class="blog-card"><p class="eyebrow">Education · 0${i + 1}</p><h2>${x}</h2><p>Editorial content coming soon.</p></article>`).join("")}</div></section>`,
+    html: `<header class="page-hero"><p class="eyebrow">The ENIVÈ journal</p><h1>Education for your<br><em>wellness journey.</em></h1><p>Provider-led perspective to help you ask better questions and make informed choices.</p></header><section class="section"><div class="section-head"><div><p class="eyebrow">Ideas & guidance</p><h2>Notes from<br><em>the practice.</em></h2></div><p class="section-intro">Clear, thoughtful education about aesthetics, skin health and whole-person wellness.</p></div><div class="blog-grid" id="blog-grid">${["Your guide to a thoughtful consultation", "Hydration, energy and the role of IV therapy", "What natural-looking aesthetics really means"].map((x, i) => `<article class="blog-card"><p class="eyebrow">Education · 0${i + 1}</p><h2>${x}</h2><p>Editorial content coming soon.</p></article>`).join("")}</div></section>`,
   },
   contact: {
     title: "Contact",
@@ -829,11 +849,11 @@ const pages = {
         <h1 id="contact-title">Contact <em>ENIVÈ.</em></h1>
         <p class="contact-studio-intro">A question, a visit, your next appointment.</p>
         <dl class="contact-studio-details">
-          <div><dt>Visit the studio</dt><dd><span data-business-address>202 Industrial Boulevard, Suite 302<br>Sugar Land, TX 77478</span><a class="contact-directions" data-business-directions href="https://maps.google.com/?q=202%20Industrial%20Boulevard%20Suite%20302%20Sugar%20Land%20TX%2077478" target="_blank" rel="noopener">Get directions <span aria-hidden="true"><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></a></dd></div>
+          <div><dt>Visit the studio</dt><dd><span data-business-address>202 Industrial Boulevard, Suite 302<br>Sugar Land, TX 77478</span><a class="contact-directions" data-business-directions href="https://maps.google.com/?q=202%20Industrial%20Boulevard%20Suite%20302%20Sugar%20Land%20TX%2077478" target="_blank" rel="noopener">Get directions <span aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span></a></dd></div>
           <div><dt>Call</dt><dd><a href="tel:+18327798731">(832) 779-8731</a></dd></div>
           <div><dt>Email</dt><dd><a href="mailto:hello@enivewellness.com">hello@enivewellness.com</a></dd></div>
         </dl>
-        <a class="btn contact-studio-book" href="${BOOKING_URL}" target="_blank" rel="noopener">Book appointment <span aria-hidden="true"><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></a>
+        <a class="btn contact-studio-book" href="${BOOKING_URL}" target="_blank" rel="noopener">Book appointment <span aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span></a>
         <p class="contact-studio-note">Select concierge treatments available across Greater Houston.</p>
       </div>
       <form id="contact-form" class="contact-form contact-studio-form">
@@ -844,10 +864,11 @@ const pages = {
         <div class="field contact-form-wide"><label for="message">Your message</label><textarea id="message" name="message" required maxlength="4000" rows="3"></textarea></div>
         <div class="field hp-field" aria-hidden="true"><label for="company">Leave this field blank</label><input id="company" name="company" tabindex="-1" autocomplete="off"></div>
         <p class="contact-form-note">Please leave medical details out of your message.</p>
-        <button class="btn" type="submit">Send inquiry <span aria-hidden="true">→</span></button>
+        <button class="btn" type="submit">Send inquiry <span aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span></button>
         <p class="contact-form-status" role="status" aria-live="polite"></p>
       </form>
-    </section>`,
+    </section>
+    <section class="studio-map" id="location" aria-labelledby="studio-title"></section>`,
   },
   privacy: { title: "Privacy Policy", html: legal("Privacy Policy") },
   terms: { title: "Terms & Conditions", html: legal("Terms & Conditions") },
@@ -863,7 +884,7 @@ const pages = {
   },
 };
 function legal(title) {
-  return `<header class="page-hero"><p class="eyebrow">Legal</p><h1>${title}</h1></header><section class="section content-shell"><div class="legal-note"><strong>Content placeholder — awaiting client-approved language</strong><p>This page will contain ENIVÈ’s complete, attorney-reviewed ${title.toLowerCase()} before the site launches publicly. No legal or medical terms have been invented for this template.</p></div><p>Questions in the meantime? <a class="text-link" href="/pages/contact.html">Contact our team <span><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></a></p></section>`;
+  return `<header class="page-hero"><p class="eyebrow">Legal</p><h1>${title}</h1></header><section class="section content-shell"><div class="legal-note"><strong>Content placeholder — awaiting client-approved language</strong><p>This page will contain ENIVÈ’s complete, attorney-reviewed ${title.toLowerCase()} before the site launches publicly. No legal or medical terms have been invented for this template.</p></div><p>Questions in the meantime? <a class="text-link" href="/pages/contact.html">Contact our team <span><enive-arrow next aria-hidden=true></enive-arrow></span></a></p></section>`;
 }
 function blogSlugFromUrl() {
   const m = /^\/blog\/([^/]+)\/?$/.exec(location.pathname);
@@ -877,12 +898,19 @@ function formatDate(v) {
       )
     : "";
 }
+function journalUrl(slug) {
+  const key = encodeURIComponent(slug);
+  return isConfigured ? `/blog/${key}` : `/pages/blog-post.html?slug=${key}`;
+}
 function blogCard(p, i) {
   const img = p.featured_image_path
     ? storageUrl("blog-images", p.featured_image_path)
     : "";
+  const asset = img.match(/^\/assets\/images\/journal\/(expression|profile|texture)\.webp$/)?.[1];
+  const responsive = asset && document.getElementById("enive-server-data")
+    ? `srcset="/assets/images/responsive/${asset}-480.webp 480w, /assets/images/responsive/${asset}-800.webp 800w, ${img} 1200w" sizes="(max-width: 820px) 100vw, ${i===0 ? '55vw' : '33vw'}"` : "";
   const category = p.blog_categories?.name || "Journal";
-  return `<article class="blog-card journal-card${i === 0 ? " journal-featured" : ""} reveal" data-blog-category="${escapeHtml(category)}"><a href="/blog/${encodeURIComponent(p.slug)}">${img ? `<img src="${img}" alt="" width="720" height="480" loading="lazy">` : `<span class="journal-card-placeholder" aria-hidden="true">É</span>`}<div class="journal-card-copy"><p class="eyebrow">${escapeHtml(category)}${p.published_at ? ` · ${formatDate(p.published_at)}` : ""}</p><h2>${escapeHtml(p.title)}</h2><p>${escapeHtml(p.excerpt || "Read this provider-led perspective from the ENIVÈ journal.")}</p><span class="text-link">Read the article <i aria-hidden="true"><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></i></span></div></a></article>`;
+  return `<article class="blog-card journal-card${i === 0 ? " journal-featured" : ""} reveal" data-blog-category="${escapeHtml(category)}"><a href="${journalUrl(p.slug)}">${img ? `<img src="${img}" ${responsive} alt="" width="720" height="480" loading="lazy">` : `<span class="journal-card-placeholder" aria-hidden="true">É</span>`}<div class="journal-card-copy"><p class="eyebrow">${escapeHtml(category)}${p.published_at ? ` · ${formatDate(p.published_at)}` : ""}</p><h2>${escapeHtml(p.title)}</h2><p>${escapeHtml(p.excerpt || "Read this provider-led perspective from the ENIVÈ journal.")}</p><span class="text-link">Read the article <i aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></i></span></div></a></article>`;
 }
 function initBlogFilters(posts) {
   const filter = document.querySelector("#blog-filter"),
@@ -893,11 +921,27 @@ function initBlogFilters(posts) {
       posts.map((post) => post.blog_categories?.name || "Journal"),
     ),
   ];
-  if (categories.length < 2) {
-    filter.hidden = true;
-    return;
+  filter.insertAdjacentHTML("beforebegin", `<label class="ev-search ev-journal-search"><input type="search" placeholder="Search the journal" aria-label="Search the journal"></label><p id="journal-status" role="status"></p>`);
+  const search = document.querySelector(".ev-journal-search input");
+  function updateList() {
+    const category = filter.querySelector('[aria-pressed="true"]').dataset.blogFilter;
+    const term = search.value.trim().toLowerCase();
+    let count = 0;
+    grid.querySelectorAll("[data-blog-category]").forEach(card => {
+      card.hidden = (category !== "all" && card.dataset.blogCategory !== category) ||
+        !card.textContent.toLowerCase().includes(term);
+      if (!card.hidden) count++;
+    });
+    document.querySelector("#journal-status").textContent = count ? `${count} article${count === 1 ? "" : "s"}` : "No matches. Try a different search or topic.";
   }
-  filter.hidden = false;
+  filter.hidden = categories.length < 2;
+  // Searching should include the full archive, even on the first visit.
+  search.oninput = () => {
+    if (search.value.trim()) {
+      filter.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.blogFilter==="all")));
+    }
+    updateList();
+  };
   filter.innerHTML = `<button type="button" data-blog-filter="all" aria-pressed="true">All articles <span>${posts.length}</span></button>${categories.map((category) => `<button type="button" data-blog-filter="${escapeHtml(category)}" aria-pressed="false">${escapeHtml(category)} <span>${posts.filter((post) => (post.blog_categories?.name || "Journal") === category).length}</span></button>`).join("")}`;
   filter.addEventListener("click", (event) => {
     const button = event.target.closest("[data-blog-filter]");
@@ -907,29 +951,28 @@ function initBlogFilters(posts) {
       .forEach((item) =>
         item.setAttribute("aria-pressed", String(item === button)),
       );
-    grid.querySelectorAll("[data-blog-category]").forEach((card) => {
-      card.hidden =
-        button.dataset.blogFilter !== "all" &&
-        card.dataset.blogCategory !== button.dataset.blogFilter;
-    });
+    updateList();
   });
+  const science = [...filter.querySelectorAll("button")].find(b=>b.dataset.blogFilter==="Treatment science");
+  if (science) science.click();
+  else updateList();
 }
 async function renderBlogPost() {
   const root = document.querySelector(".blog-post");
   if (!root) return;
   const slug = blogSlugFromUrl();
   if (!slug) {
-    root.innerHTML = `<section class="section content-shell"><h1>Article not found</h1><p>This article could not be located.</p><a class="text-link" href="/pages/blog.html">Back to the journal <span><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></a></section>`;
+    root.innerHTML = `<section class="section content-shell"><h1>Article not found</h1><p>This article could not be located.</p><a class="text-link" href="/pages/blog.html">Back to the journal <span><enive-arrow next aria-hidden=true></enive-arrow></span></a></section>`;
     return;
   }
   if (!root.hasAttribute("data-server-rendered")) root.innerHTML =
     '<section class="section content-shell"><p>Loading article…</p></section>';
   const post = await fetchBlogPostBySlug(slug);
   if (!post) {
-    root.innerHTML = `<section class="section content-shell"><h1>Article not found</h1><p>This article may have been unpublished or moved.</p><a class="text-link" href="/pages/blog.html">Back to the journal <span><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></a></section>`;
+    root.innerHTML = `<section class="section content-shell"><h1>Article not found</h1><p>This article may have been unpublished or moved.</p><a class="text-link" href="/pages/blog.html">Back to the journal <span><enive-arrow next aria-hidden=true></enive-arrow></span></a></section>`;
     return;
   }
-  const seoTitle = post.seo_title || `${post.title} | ENIVÈ Journal`;
+  const seoTitle = serverMetadata.title || post.seo_title || `${post.title} | ENIVÈ Journal`;
   document.title = seoTitle;
   const desc = post.seo_description || post.excerpt || "";
   setMeta("description", desc);
@@ -941,8 +984,11 @@ async function renderBlogPost() {
     ? storageUrl("blog-images", post.featured_image_path)
     : "";
   if (img) setMeta("og:image", img, true);
-  const related = await fetchRelatedPosts(post.category_id, post.id);
-  root.innerHTML = `<header class="page-hero blog-post-hero"><p class="eyebrow">${escapeHtml(post.blog_categories?.name || "Journal")}${post.published_at ? ` · ${formatDate(post.published_at)}` : ""}</p><h1>${escapeHtml(post.title)}</h1>${post.providers?.name ? `<p>By ${escapeHtml(post.providers.name)}</p>` : ""}</header>${img ? `<div class="blog-post-image"><img src="${img}" alt="" width="1200" height="640" loading="eager"></div>` : ""}<article class="section content-shell blog-post-body">${formatBody(post.body)}</article>${related?.length ? `<section class="section sand"><div class="section-head"><div><p class="eyebrow">Continue reading</p><h2>Related articles</h2></div></div><div class="blog-grid">${related.map(blogCard).join("")}</div></section>` : ""}<section class="cta"><p class="eyebrow">Have questions?</p><h2>Let’s talk about<br><em>your goals.</em></h2><a class="btn light" href="${BOOKING_URL}" target="_blank" rel="noopener">Book a consultation</a></section>`;
+  const [related, {learningSections}] = await Promise.all([
+    fetchRelatedPosts(post.category_id, post.id), import("./journal-science.js")
+  ]);
+  root.innerHTML = journalStory({...post,related:relatedTreatment}, img, publicSettings?.business?.booking_url || BOOKING_URL, learningSections(post.slug))
+    + (related?.length ? `<section class="section sand story-more"><h2>Continue reading</h2><div class="blog-grid">${related.map(blogCard).join("")}</div></section>` : "");
 }
 function formatBody(body) {
   if (!body) return "<p>Content coming soon.</p>";
@@ -952,6 +998,8 @@ function formatBody(body) {
     .join("");
 }
 function setMeta(name, content, property) {
+  if(name==="description" || name==="og:description")content=serverMetadata.description || content;
+  if(name==="og:image")content=new URL(serverMetadata.image || content,"https://helloenive.com").href;
   const attr = property ? "property" : "name";
   let tag = document.querySelector(`meta[${attr}="${name}"]`);
   if (!tag) {
@@ -968,7 +1016,7 @@ function setCanonical(href) {
     link.setAttribute("rel", "canonical");
     document.head.appendChild(link);
   }
-  link.setAttribute("href", href);
+  link.setAttribute("href", serverMetadata.canonical || href);
 }
 function setContent(selector, value) {
   if (!value) return;
@@ -997,15 +1045,16 @@ function applyPublicSettings() {
   if (!publicSettings) return;
   const business = publicSettings.business || {},
     site = publicSettings.site || {};
+  showGuestLinks(business);
   if (business.booking_url)
     document
       .querySelectorAll(`[data-book],a[href="${BOOKING_URL}"]`)
       .forEach((a) => (a.href = business.booking_url));
   setContent("[data-site-announcement]", site.announcement);
-  setContent(".premium-home .hero-copy .eyebrow", site.home_eyebrow);
-  setContent(".premium-home .hero-copy .lede", site.home_intro);
+  setContent(".premium-home .ev-intro .eyebrow", site.home_eyebrow);
+  setContent(".premium-home .ev-intro .lede", site.home_intro);
   setSplitHeading(
-    ".premium-home .hero-copy h1",
+    ".premium-home .ev-intro h1",
     site.home_heading,
     site.home_heading_accent,
   );
@@ -1025,6 +1074,7 @@ function applyPublicSettings() {
   if (business.phone)
     document.querySelectorAll('a[href^="tel:"]').forEach((a) => {
       a.href = `tel:${business.phone.replace(/[^+\d]/g, "")}`;
+      if (a.hasAttribute("data-call-action")) return;
       if (a.hasAttribute("data-business-phone"))
         a.innerHTML = `${escapeHtml(business.phone)} ${footerIcon("phone")}`;
       else a.textContent = business.phone;
@@ -1053,6 +1103,7 @@ async function hydratePublicSettings() {
   const settings = await fetchPublicSettings();
   if (!settings) return;
   publicSettings = settings;
+  updateAppearance(settings.site);
   applyPublicSettings();
   const pendingService = document.querySelector(".service-detail");
   if (pendingService && !pendingService.querySelector(".detail-hero")) {
@@ -1065,10 +1116,23 @@ async function hydratePublicSettings() {
     observer.observe(pendingService, { childList: true });
   }
 }
-renderServiceExperience();
+const serviceReady=renderServiceExperience();
 renderPage();
 renderBlogPost();
-hydratePublicSettings().then(() => hydratePublishedContent());
+hydratePublicSettings().then(() => {
+  initHero(publicSettings?.home_slides);
+  const map = document.querySelector(".studio-map");
+  if (map && !map.querySelector("iframe")) {
+    map.innerHTML = studioMap(publicSettings?.business?.address);
+  }
+  if (map && "IntersectionObserver" in window) {
+    // Keep the map controls clear of floating actions on phones.
+    new IntersectionObserver(([entry]) => {
+      document.body.classList.toggle("studio-in-view", entry.isIntersecting);
+    }).observe(map.querySelector(".studio-map-panel"));
+  }
+  return hydratePublishedContent();
+});
 
 function enhanceServiceDetail() {
   const root = document.querySelector(".service-detail");
@@ -1147,7 +1211,7 @@ function enhanceServiceDetail() {
   const snapshot = document.createElement("section");
   snapshot.className = "treatment-snapshot";
   snapshot.setAttribute("aria-label", "Treatment summary");
-  snapshot.innerHTML = `<div class="treatment-snapshot-heading"><p class="eyebrow">Treatment summary</p><span>At a glance</span></div><div class="treatment-snapshot-grid">${items.map(([label, value]) => `<div><small>${label}</small><strong>${value}</strong></div>`).join("")}</div><a class="snapshot-book" href="${BOOKING_URL}" target="_blank" rel="noopener">Plan your visit <span aria-hidden="true">→</span></a>`;
+  snapshot.innerHTML = `<div class="treatment-snapshot-heading"><p class="eyebrow">Treatment summary</p><span>At a glance</span></div><div class="treatment-snapshot-grid">${items.map(([label, value]) => `<div><small>${label}</small><strong>${value}</strong></div>`).join("")}</div><a class="snapshot-book" href="${BOOKING_URL}" target="_blank" rel="noopener">Plan your visit <span aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span></a>`;
   root.querySelector(".detail-hero")?.after(snapshot);
   const related = root.querySelector(".related-services");
   if (related) {
@@ -1177,8 +1241,20 @@ async function hydratePublishedContent() {
     document.querySelector(".premium-home") ? fetchFeaturedPromotion() : null,
     document.querySelector("#gallery-grid") ? fetchGalleryItems("gallery") : null,
     document.querySelector("#before-after-grid") ? fetchGalleryItems("before_after") : null,
-    document.querySelector("#blog-grid") ? fetchBlogPosts() : null,
+    document.querySelector("#blog-grid, #ev-posts") ? fetchBlogPosts() : null,
   ]);
+  const catalogue = catalog ?? services;
+  chatCatalog = catalogue;
+  finder(catalogue);
+  const detail = document.querySelector(".ev-treatment:not([data-server-rendered])");
+  if (detail) {
+    const slug = location.pathname === "/pages/treatment.html" ? new URLSearchParams(location.search).get("item") : location.pathname.split("/")[2];
+    const entry = entries(catalogue).find(({item})=>item.slug===slug);
+    detail.innerHTML = entry ? treatmentPage(entry,publicSettings?.business?.booking_url) : '<section class="ev-space"><h1>Treatment unavailable</h1><a href="/#discover">Explore services</a></section>';
+    if (entry) document.title = entry.item.name + " | ENIVÈ";
+  }
+  if (document.querySelector(".service-detail")) await serviceReady;
+  planner(catalogue,publicSettings?.business?.booking_url || BOOKING_URL);
   const galleryDesign = publicSettings?.gallery_design || {};
   Object.entries(galleryDesign).forEach(([slot, path]) => {
     const image = document.querySelector(`[data-gallery-design="${slot}"]`);
@@ -1210,11 +1286,14 @@ async function hydratePublishedContent() {
         .slice(0, 2)
         .map(
           (t) =>
-            `<blockquote><div class="stars" aria-label="${t.rating || 5} out of 5 stars">${"★".repeat(t.rating || 5)}</div><p>“${escapeHtml(t.quote)}”</p><cite>— ${escapeHtml(t.client_name || "ENIVÈ Client")}</cite></blockquote>`,
+            `<blockquote>${stars(t.rating)}<p>“${escapeHtml(t.quote)}”</p><cite>— ${escapeHtml(t.client_name || "ENIVÈ Client")}</cite></blockquote>`,
         )
         .join("");
       quotes.closest(".home-proof")?.removeAttribute("hidden");
     }
+  }
+  if (!publishedTestimonials?.length && document.querySelector("#testimonial-grid")) {
+    document.querySelector('[data-page="testimonials"]').innerHTML = `<section class="ev-space"><p class="ev-label">Patient stories</p><h1>Meet the practice.</h1><p>There are no patient stories to display right now. Get to know Aisha and see how she approaches a first visit.</p><a class="ev-link" href="/pages/about.html">Our story <enive-arrow out aria-hidden=true></enive-arrow></a></section>`;
   }
   if (publishedTestimonials?.length) {
     const quotes = document.querySelector("#testimonial-grid");
@@ -1231,14 +1310,9 @@ async function hydratePublishedContent() {
     if (featuredQuote) featuredQuote.textContent = `“${featuredStory.quote}”`;
     if (featuredClient)
       featuredClient.textContent = `— ${featuredStory.client_name || "ENIVÈ Client"}`;
-    if (featuredRating) {
-      const rating = Math.max(
-        1,
-        Math.min(5, Number(featuredStory.rating) || 5),
-      );
-      featuredRating.textContent = "★".repeat(rating);
-      featuredRating.setAttribute("aria-label", `${rating} out of 5 stars`);
-    }
+    featuredQuote?.closest("aside")?.removeAttribute("hidden");
+    document.querySelector(".stories-seal")?.removeAttribute("hidden");
+    if (featuredRating) featuredRating.outerHTML = stars(featuredStory.rating);
     const count = document.querySelector("[data-testimonial-count]");
     if (count)
       count.textContent = String(publishedTestimonials.length).padStart(2, "0");
@@ -1273,7 +1347,7 @@ async function hydratePublishedContent() {
     const banner = document.querySelector("[data-site-announcement]");
     if (banner)
       banner.innerHTML = announcement.link_url
-        ? `${escapeHtml(announcement.message)} <a href="${escapeHtml(announcement.link_url)}">${escapeHtml(announcement.link_label || "Learn more")} <svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>`
+        ? `${escapeHtml(announcement.message)} <a href="${escapeHtml(announcement.link_url)}">${escapeHtml(announcement.link_label || "Learn more")} <enive-arrow next aria-hidden=true></enive-arrow></a>`
         : escapeHtml(announcement.message);
   }
   if (promotion && document.querySelector(".premium-home")) {
@@ -1300,19 +1374,42 @@ async function hydratePublishedContent() {
       initGalleryExperience(grid, ordered);
     }
   }
-  if (beforeAfterItems?.length) {
+  const pairs = beforeAfterItems?.filter(g => g.image_path && g.after_image_path);
+  if (pairs?.length) {
+    document.querySelector(".ev-results-showcase")?.removeAttribute("hidden");
     const grid = document.querySelector("#before-after-grid");
     if (grid)
-      grid.innerHTML = beforeAfterItems
+      grid.innerHTML = (document.querySelector(".ev-results-showcase") ? pairs.slice(0, 2) : pairs)
         .map(
           (g) =>
             `<div class="before-after-pair"><div class="ba-images"><figure><img src="${storageUrl("before-after-images", g.image_path)}" alt="Before: ${escapeHtml(g.alt_text)}" width="360" height="450" loading="lazy"><figcaption>Before</figcaption></figure><figure><img src="${storageUrl("before-after-images", g.after_image_path)}" alt="After: ${escapeHtml(g.alt_text)}" width="360" height="450" loading="lazy"><figcaption>After</figcaption></figure></div>${g.title ? `<p class="ba-caption">${escapeHtml(g.title)}</p>` : ""}</div>`,
         )
         .join("");
   }
+  if (pairs?.length && !document.querySelector(".ev-results-showcase")) {
+    const grid=document.querySelector("#before-after-grid");
+    const categories=[...new Set(pairs.map(p=>p.category).filter(Boolean))];
+    if(grid && categories.length>1){
+      const select=document.createElement("select");
+      select.setAttribute("aria-label","Filter results by treatment");
+      select.add(new Option("All results",""));
+      for(const name of categories) select.add(new Option(name,name));
+      select.onchange=()=>Array.from(grid.children).forEach((pair,i)=>pair.hidden=!!select.value && pairs[i].category!==select.value);
+      const tools=document.createElement("div");
+      tools.className="visit-tools";
+      tools.append(select);
+      grid.before(tools);
+    }
+  }
   if (blogPosts?.length) {
     const grid = document.querySelector("#blog-grid");
-    const visiblePosts = blogPosts.slice(0, 12);
+    const visiblePosts = [...blogPosts].sort((a,b) =>
+      Number(b.blog_categories?.name==="Treatment science") - Number(a.blog_categories?.name==="Treatment science"));
+    const strip = document.querySelector("#ev-posts");
+    if (strip) {
+      strip.innerHTML = blogPosts.slice(0,3).map((p,i)=>`<a href="${journalUrl(p.slug)}"><small>0${i+1}</small>${escapeHtml(p.title)}<span><enive-arrow out aria-hidden=true></enive-arrow></span></a>`).join("");
+      strip.parentElement.hidden = false;
+    }
     if (grid) {
       grid.innerHTML = visiblePosts.map(blogCard).join("");
       initBlogFilters(visiblePosts);
@@ -1383,4 +1480,20 @@ function escapeHtml(value) {
   node.textContent = value ?? "";
   return node.innerHTML.replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
-initLeadOffer();
+if (window !== window.parent && new URLSearchParams(location.search).get("preview") === "mobile") {
+  document.addEventListener("preview-offer", () => initLeadOffer({ preview: true }));
+} else {
+  initLeadOffer();
+}
+
+// Support links directly to an individual treatment answer.
+function revealVisitAnswer() {
+  if (!/^#visit-answer-\d+$/.test(location.hash)) return;
+  const answer = document.getElementById(location.hash.slice(1));
+  if (answer?.matches(".guide-notes details")) {
+    answer.open = true;
+    answer.scrollIntoView({block:"center"});
+  }
+}
+window.addEventListener("hashchange", revealVisitAnswer);
+revealVisitAnswer();

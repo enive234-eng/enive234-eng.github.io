@@ -74,6 +74,7 @@ export const resources = {
       ["benefits", "Benefits (one per line)", "list"],
       ["price_label", "Price", "text"],
       ["duration_minutes", "Duration in minutes", "number"],
+      ["faq", "Treatment page questions", "faq"],
       [
         "image_path",
         "Service image",
@@ -106,7 +107,7 @@ export const resources = {
     order: "created_at",
     ascending: false,
     select:
-      "id,category_id,author_provider_id,title,slug,excerpt,body,featured_image_path,seo_title,seo_description,status,published_at,created_at,updated_at",
+      "id,category_id,author_provider_id,title,slug,excerpt,body,featured_image_path,seo_title,seo_description,status,published_at,reviewer_name,reviewer_credentials,reviewed_on,created_at,updated_at",
     fields: [
       ["title", "Post title", "text", true],
       ["slug", "", "hidden"],
@@ -125,7 +126,7 @@ export const resources = {
         { source: "providers" },
       ],
       ["excerpt", "Excerpt (used on the listing page)", "textarea"],
-      ["body", "Article content", "textarea"],
+      ["body", "Article content (use ## for headings and > for quotes, with blank lines between blocks)", "textarea"],
       [
         "featured_image_path",
         "Featured image",
@@ -135,7 +136,11 @@ export const resources = {
       ],
       ["seo_title", "SEO title", "text"],
       ["seo_description", "SEO description", "textarea"],
-      ["published_at", "Publish date", "datetime-local"],
+      ["reviewer_name", "Medical reviewer’s full name", "text"],
+      ["reviewer_credentials", "Verified professional credentials", "text"],
+      ["reviewed_on", "Date of clinical review", "date"],
+      ["review_confirmed", "I verified the clinician’s credentials and have their approval for this exact article, including diagrams and comparisons. Saving unchecked removes the review credit.", "checkbox"],
+      ["published_at", "Publish at (local time, set status to Published to schedule)", "datetime-local"],
       ["status", "Status", "select", true],
     ],
   },

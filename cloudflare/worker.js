@@ -1,9 +1,15 @@
+import {reviewEdition} from "../js/journal-review.js";
+import {bookingReport, recordBookingEvent, validDay} from "./booking.js";
+import {visitQuestion} from "./visit-question.js";
+import {guestLinks,validGuestLink} from "../js/guest-links.js";
 import { contactEmailSettings, saveContactEmailSettings, notifyContact } from "./contact-email.js";
 import { getEmailKey, saveEmailKey, emailStatus, reserveEmail, resend, fingerprint, consumeLimit } from "./email.js";
-import { publicRedirect, renderPublic } from "./seo.js";
+import {visibility,performanceReport} from "./visibility.js";
+import { publicRedirect, renderPublic, visibilityInventory } from "./seo.js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { passwordIdentity, passwordAuth } from "./password-auth.js";
 const COLUMNS = {"faqs":["id","page_slug","question","answer","status","sort_order","created_at","updated_at"],"service_categories": ["id", "name", "slug", "description", "hero_image_path", "status", "sort_order", "seo_title", "seo_description", "created_at", "updated_at"], "services": ["id", "category_id", "name", "slug", "short_description", "description", "benefits", "price_label", "duration_minutes", "image_path", "faq", "status", "sort_order", "created_at", "updated_at"], "testimonials": ["id", "client_name", "quote", "rating", "is_featured", "status", "sort_order", "created_at", "updated_at"], "gallery_items": ["id", "kind", "category", "title", "image_path", "after_image_path", "alt_text", "consent_confirmed", "is_featured", "status", "sort_order", "created_at", "updated_at"], "blog_categories": ["id", "name", "slug"], "blog_posts": ["id", "category_id", "author_provider_id", "title", "slug", "excerpt", "body", "featured_image_path", "seo_title", "seo_description", "status", "published_at", "created_at", "updated_at"], "providers": ["id", "name", "credentials", "title", "slug", "biography", "philosophy", "image_path", "is_featured", "status", "sort_order", "created_at", "updated_at"], "promotions": ["id", "title", "description", "image_path", "cta_label", "cta_url", "starts_at", "ends_at", "is_featured", "status", "created_at", "updated_at"], "announcements": ["id", "message", "link_label", "link_url", "starts_at", "ends_at", "status", "created_at", "updated_at"], "contact_submissions": ["id", "name", "email", "phone", "message", "is_read", "created_at"], "site_settings": ["key", "value", "updated_at"], "social_links": ["id", "platform", "url", "sort_order", "is_active"], "page_content": ["id", "slug", "title", "eyebrow", "intro", "body", "seo_title", "seo_description", "status", "sort_order", "created_at", "updated_at"], "marketing_subscribers": ["id", "name", "email", "phone", "status", "email_consent", "sms_consent", "consent_text", "consented_at", "unsubscribed_at", "unsubscribe_token", "source", "created_at", "updated_at"], "marketing_campaigns": ["id", "subject", "preview_text", "heading", "body", "button_label", "button_url", "status", "recipient_count", "sent_at", "created_by", "created_at"]};
+COLUMNS.blog_posts.push("reviewer_name","reviewer_credentials","reviewed_on");
 const TABLES = new Set(["faqs","service_categories","services","testimonials","gallery_items","blog_categories","blog_posts","providers","promotions","announcements","contact_submissions","site_settings","social_links","page_content","marketing_subscribers","marketing_campaigns"]);
 const PUBLIC_READ = new Set(["faqs","service_categories","services","testimonials","gallery_items","blog_categories","blog_posts","providers","promotions","announcements","site_settings","social_links","page_content"]);
 const JSON_FIELDS = { services:["benefits","faq"], site_settings:["value"] };
@@ -12,7 +18,12 @@ const response = (data, status=200, extra={}) => Response.json(data,{status,head
 const error = (message,status=400) => response({error:{message}},status);
 const id = () => crypto.randomUUID();
 
-export default { async fetch(request, env, ctx) {
+export default {
+  async scheduled(event,env){
+    const {monitorSearch}=await import("./search-monitor.js");
+    await monitorSearch(env,event.scheduledTime);
+  },
+  async fetch(request, env, ctx) {
   const url = new URL(request.url), path = url.pathname;
   if (request.method === "OPTIONS") return new Response(null,{headers:cors});
   try {
@@ -46,6 +57,67 @@ export default { async fetch(request, env, ctx) {
       }
       return error("Not found",404);
     });
+    if(path==="/api/admin/visibility" || path==="/api/admin/search-performance"){
+      return await requireAdmin(request,env,async()=>{
+        if(request.method==="GET"){
+          if(path.endsWith("performance"))return response(await performanceReport(env));
+          const inventory=await visibilityInventory(env);
+          const last=await env.DB.prepare("SELECT value FROM site_settings WHERE key='search_checks'").first();
+          return response({...inventory,monitor:JSON.parse(last?.value||"{}")});
+        }
+        if(request.method!=="POST" || !path.endsWith("visibility"))return error("Unsupported method",405);
+        if(request.headers.get("origin")!==url.origin)return error("Forbidden origin",403);
+        const input=visibility(await readJson(request));
+        const {pages}=await visibilityInventory(env);
+        for(const [key,rule] of Object.entries(input.pages)){
+          if(rule.canonical && (rule.canonical===key || !pages.some(p=>p.eligible&&p.path===rule.canonical)||input.pages[rule.canonical]?.exclude||input.pages[rule.canonical]?.canonical))
+            return error("Select a published, indexable canonical page.");
+        }
+        await env.DB.prepare("INSERT INTO site_settings(key,value) VALUES('visibility',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP").bind(JSON.stringify(input)).run();
+        return response(await visibilityInventory(env));
+      });
+    }
+    if (path === "/api/public/booking-event") {
+      if(request.method!=="POST") return error("POST required",405);
+      if(request.headers.get("origin")!==url.origin) return error("Forbidden origin",403);
+      if(request.headers.get("DNT")!=="1" && request.headers.get("Sec-GPC")!=="1")
+        await recordBookingEvent(env.DB,await readJson(request));
+      return new Response(null,{status:204});
+    }
+    if (path === "/api/admin/booking-report") {
+      return requireAdmin(request,env,async()=>{
+        if(request.method==="POST"){
+          if(request.headers.get("origin")!==url.origin) return error("Forbidden origin",403);
+          const {day,total}=await readJson(request);
+          if(!validDay(day)||!Number.isInteger(total)||total<0||total>10000) return error("Check date and total",400);
+          await env.DB.prepare("INSERT INTO booking_confirmations(day,total) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET total=excluded.total").bind(day,total).run();
+        } else if(request.method!=="GET") return error("GET or POST required",405);
+        return response(await bookingReport(env.DB));
+      });
+    }
+    if (path === "/api/public/booking-click") {
+      if (request.method !== "POST") return error("POST required",405);
+      if (request.headers.get("origin") !== url.origin) return error("Forbidden origin",403);
+      await env.DB.prepare("INSERT INTO booking_interest(day,clicks) VALUES(date('now'),1) ON CONFLICT(day) DO UPDATE SET clicks=clicks+1").bind().run();
+      return new Response(null,{status:204});
+    }
+    if (path === "/api/admin/booking-interest") {
+      return requireAdmin(request,env,async () => {
+        const totals = await env.DB.prepare("SELECT COALESCE(SUM(clicks),0) AS clicks FROM booking_interest WHERE day >= date('now','-29 days')").bind().first();
+        return response(totals,200,{"Cache-Control":"no-store"});
+      });
+    }
+    if (path.startsWith("/api/public/visit-question/")) {
+      const route=path.match(/^\/api\/public\/visit-question\/(en|es)\/([a-z-]+)$/);
+      if (!route || request.method!=="GET" || url.search) return error("Invalid topic",400);
+      return await edgeRead(request,ctx,async()=>{
+        try {
+          const question=await visitQuestion(env,route[2],route[1]);
+          if(question) return Response.json({question});
+        } catch (cause) { console.warn("Visit question unavailable",cause.message); }
+        return response({question:null});
+      },86400);
+    }
     if (path === "/api/admin/session") return await adminSession(request,env);
     if (path === "/api/public/marketing-subscribe") return await subscribe(request,env);
     if (path === "/api/admin/marketing-send") return await requireAdmin(request,env,() => sendCampaign(request,env));
@@ -53,18 +125,24 @@ export default { async fetch(request, env, ctx) {
     if (path.startsWith("/api/admin/data/")) return await requireAdmin(request,env,() => dataApi(request,env,path.split("/").pop(),true));
     if (path.startsWith("/api/public/data/")) return await dataApi(request,env,path.split("/").pop(),false);
     if (path.startsWith("/api/admin/storage/")) return await requireAdmin(request,env,() => storageWrite(request,env,path));
+    if (path.startsWith("/media/before-after-images/")) return await mediaRead(request,env,path);
     if (path.startsWith("/media/")) return await edgeRead(request,ctx,()=>mediaRead(request,env,path),86400);
     const redirect = publicRedirect(url);
     if (redirect && ["GET", "HEAD"].includes(request.method)) return Response.redirect(redirect, 301);
-    return await edgeRead(request,ctx,()=>renderPublic(request, env),60);
+    // HTML references fingerprinted assets. Never serve a previous release's
+    // HTML after its matching bundles have been replaced.
+    if (!env.VERSION?.id || ["localhost","127.0.0.1","[::1]"].includes(url.hostname)) return await renderPublic(request,env);
+    return await edgeRead(request,ctx,()=>renderPublic(request,env),60,env.VERSION.id);
   } catch (cause) { if (cause instanceof SyntaxError || cause instanceof TypeError) return error("Invalid request.",400); console.error(cause.message); return error("The server could not complete this request.",500); }
 }};
 
 // Public responses only; authenticated routes return before this cache.
-async function edgeRead(request,ctx,render,seconds){
+async function edgeRead(request,ctx,render,seconds,release){
  const cache=globalThis.caches?.default;
  if(!cache||request.method!=="GET")return render();
- const key=new Request(request.url,{method:"GET"});
+ const cacheURL=new URL(request.url);
+ if(release) cacheURL.searchParams.set("__release",release);
+ const key=new Request(cacheURL,{method:"GET"});
  const hit=await cache.match(key);
  if(hit){const headers=new Headers(hit.headers);headers.set("Cache-Control","no-cache");return new Response(hit.body,{status:hit.status,headers});}
  const result=await render();
@@ -114,14 +192,16 @@ function validateSpec(table,spec) {
       if(row.sort_order===null)row.sort_order=0;
       if(row.question!==undefined && (typeof row.question!=="string"||!row.question.trim()||row.question.length>300))throw new TypeError("Invalid question");
       if(row.answer!==undefined && (typeof row.answer!=="string"||!row.answer.trim()||row.answer.length>4000))throw new TypeError("Invalid answer");
-      if(row.page_slug!==undefined && !['home','consultations','injectables','medical-aesthetics','laser-hair-removal','iv-hydration','medical-weight-loss','peptide-therapy','concierge-wellness'].includes(row.page_slug))throw new TypeError("Invalid FAQ page");
+      if(row.page_slug!==undefined && !['home','chat','consultations','injectables','medical-aesthetics','laser-hair-removal','iv-hydration','medical-weight-loss','peptide-therapy','concierge-wellness'].includes(row.page_slug))throw new TypeError("Invalid FAQ page");
     }
     for(const row of rows) if(!row || typeof row!=="object" || Array.isArray(row) || Object.keys(row).some(k=>!COLUMNS[table].includes(k))) throw new TypeError("Invalid fields");
     for (const row of rows) {
+      if(table==="site_settings" && row.key==="visibility")throw new TypeError("Use visibility settings");
       const links = [row.cta_url, row.link_url, row.button_url, table === "social_links" ? row.url : null];
       if (table === "site_settings" && row.key === "business") {
         const business = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
         links.push(business?.booking_url);
+        for(const [key] of guestLinks) if(business?.[key] && !validGuestLink(key,business[key])) throw new TypeError("Invalid client resource link");
       }
       for (const link of links.filter(Boolean)) {
         if (typeof link !== "string" || !/^(https?:\/\/|\/(?!\/)|#)/i.test(link) || /[\s<>"']/.test(link)) throw new TypeError("Invalid website link");
@@ -138,7 +218,28 @@ async function dataApi(request,env,table,admin) {
   const action = spec.action || (request.method === "GET" ? "select" : "insert");
   if (!admin && (table === "contact_submissions" ? action !== "insert" : action !== "select")) return error("Forbidden",403);
   if (admin && env.AUTH_MODE === "password" && action !== "select" && request.headers.get("origin") !== new URL(request.url).origin) return error("Forbidden origin",403);
+  // The checkbox is a fresh administrator attestation, never a persisted default.
+  const edits = table==="blog_posts" && ["insert","update","upsert"].includes(action)
+    ? (Array.isArray(spec.values) ? spec.values : [spec.values]) : [];
+  const approvals=edits.map(row=>{
+    const approved=row?.review_confirmed===true;
+    if(row && typeof row==="object") delete row.review_confirmed;
+    return approved;
+  });
   validateSpec(table,spec);
+  for(const [index,row] of edits.entries()){
+    if(approvals[index]){
+      if(action==="update" && !(spec.filters||[]).some(f=>f.column==="id" && f.op==="eq"))
+        return error("Review one article at a time.");
+      if(!validDay(row.reviewed_on) || ![row.reviewer_name,row.reviewer_credentials].every(
+        v=>typeof v==="string" && v.trim() && v.length<=120) ||
+        ![row.slug,row.title,row.body].every(v=>typeof v==="string" && v.trim()))
+        return error("Include the article, reviewer name, credentials and a valid past or current review date.");
+      row.review_stamp=reviewEdition+"-"+id();
+    }else if(["reviewed_on","reviewer_name","reviewer_credentials"].some(key=>key in row)){
+      row.review_stamp=row.reviewed_on=row.reviewer_name=row.reviewer_credentials=null;
+    }
+  }
   if (!admin && table === "contact_submissions" && action === "insert") {
     const x=spec.values||{}, name=String(x.name||"").trim(), email=String(x.email||"").trim(), message=String(x.message||"").trim();
     if(!name||name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||!message||message.length>4000)return error("Please provide a valid name, email, and message.");
@@ -167,8 +268,9 @@ async function selectRows(env,table,spec,admin) {
   const filters=Array.isArray(spec.filters)?spec.filters:JSON.parse(spec.filters||"[]");
   for (const f of filters) { const column=cleanColumn(f.column); if (!column || column.includes(".")) continue; clauses.push(`${column} ${f.op==="neq"?"!=":"="} ?`); values.push(normalize(f.value)); }
   if (!admin && ["service_categories","services","testimonials","gallery_items","blog_posts","providers","promotions","announcements","page_content","faqs"].includes(table)) { clauses.push("status = 'published'"); }
-  if (!admin && table==="gallery_items") clauses.push("(kind != 'before_after' OR consent_confirmed = 1)");
-  if (!admin && table==="site_settings") clauses.push("key IN ('business','site','lead_offer','gallery_design')");
+  if (!admin && table==="blog_posts") clauses.push("(published_at IS NULL OR datetime(published_at)<=CURRENT_TIMESTAMP)");
+  if (!admin && table==="gallery_items") clauses.push("(kind != 'before_after' OR (consent_confirmed = 1 AND image_path != '' AND after_image_path != '' AND image_path != after_image_path))");
+  if (!admin && table==="site_settings") clauses.push("key IN ('business','site','lead_offer','gallery_design','home_slides')");
   if (!admin && table==="social_links") clauses.push("is_active = 1");
   if (clauses.length) sql+=` WHERE ${clauses.join(" AND ")}`;
   const order=Array.isArray(spec.orders)?spec.orders:JSON.parse(spec.orders||"[]");
@@ -176,6 +278,10 @@ async function selectRows(env,table,spec,admin) {
   sql+=` LIMIT ${Number.isFinite(Number(spec.limit)) && Number(spec.limit)>0 ? Math.min(Math.floor(Number(spec.limit)),500) : 500}`;
   const result=await env.DB.prepare(sql).bind(...values).all(); let rows=result.results.map(r=>decode(table,r));
   if(table==="service_categories") { const services=(await env.DB.prepare("SELECT * FROM services WHERE status='published' ORDER BY sort_order").all()).results.map(r=>decode("services",r)); const faqs=(await env.DB.prepare("SELECT * FROM faqs WHERE status='published' ORDER BY sort_order").all()).results; rows=rows.map(r=>({...r,services:services.filter(s=>s.category_id===r.id),faqs:faqs.filter(f=>f.page_slug===r.slug),faq_managed:true})); }
+  if(table==="blog_posts" && !admin) for(const row of rows){
+    if(!row.review_stamp?.startsWith(reviewEdition+"-"))
+      row.review_stamp=row.reviewed_on=row.reviewer_name=row.reviewer_credentials=null;
+  }
   if(table==="blog_posts") { const cats=(await env.DB.prepare("SELECT * FROM blog_categories").all()).results, providers=(await env.DB.prepare(admin?"SELECT id,name FROM providers":"SELECT id,name FROM providers WHERE status='published'").all()).results; rows=rows.map(r=>({...r,blog_categories:cats.find(c=>c.id===r.category_id)||null,providers:providers.find(p=>p.id===r.author_provider_id)||null})); }
   const count=rows.length; if(spec.head) rows=[];
   if(spec.single||spec.maybeSingle) return response({data:rows[0]||null,error:null,count});
@@ -220,9 +326,19 @@ async function storageWrite(request,env,path) {
 }
 async function mediaRead(request,env,path) {
  if(!["GET","HEAD"].includes(request.method)) return error("Method not allowed",405);
- const key=mediaKey(path,"/media/"),object=await env.MEDIA.get(key);
+ const key=mediaKey(path,"/media/");
+ const paired=key.startsWith("before-after-images/");
+ if (paired) {
+  const relative=key.slice("before-after-images/".length);
+  const visible=await env.DB.prepare(`SELECT 1 FROM gallery_items WHERE kind='before_after'
+    AND status='published' AND consent_confirmed=1 AND image_path!='' AND after_image_path!=''
+    AND image_path!=after_image_path AND (image_path=? OR after_image_path=?) LIMIT 1`).bind(relative,relative).first();
+  if(!visible && !await verifiedAdmin(request,env)) return new Response("Not found",{status:404,headers:{"Cache-Control":"private, no-store"}});
+ }
+ const object=await env.MEDIA.get(key);
  if(!object)return new Response("Not found",{status:404});
  const headers=new Headers();object.writeHttpMetadata(headers);headers.set("etag",object.httpEtag);headers.set("x-content-type-options","nosniff");
+ if(paired) headers.set("Cache-Control","private, no-store");
  return new Response(request.method==="HEAD"?null:object.body,{headers});
 }
 

@@ -35,7 +35,7 @@ Booking continues through AestheticsPro (`https://aespro.biz/AFRY4FP`), editable
 ## Local development and verification
 
 - `npm run dev`: front-end preview with bundled content fallback when the backend is unavailable.
-- `npm run cf:migrate:local`, then `npm run cf:dev`: built website with local D1/R2 bindings.
+- `npm run cf:dev` builds the site, applies pending local D1 migrations and serves the local D1/R2 preview at http://localhost:8791.
 - `npm test`: backend security and functional regression tests with an isolated SQLite database, test-signed JWTs and mock image storage. Does not send emails or mutate production data.
 
 Admin API access requires a valid password session when password mode is enabled. The UI-only demo is available through Vite on localhost at `/admin/index.html?demo=1`; demo mode is disabled on deployed hosts.
@@ -60,4 +60,10 @@ Canonical HTML URLs retain `.html`. Extensionless aliases, www, the public worke
 
 Fonts are self-hosted in `public/assets/fonts` with OFL licenses. Vite generates responsive service-image variants during builds. The promotional offer is an optional button, so it does not cover the initial page content.
 
-Run `npm test`, `npm run build`, and `node scripts/seo-audit.mjs https://helloenive.com`. For a local crawl, start `npx wrangler dev --host localhost --port 8788` and run `node scripts/seo-audit.mjs`; using `--host localhost` prevents the production canonical-host redirect in Wrangler's local preview. SEO verification is documented in `docs/seo-verification.md`.
+Run `npm test`, `npm run build`, and `node scripts/seo-audit.mjs https://helloenive.com`. For a local crawl, start `npm run cf:dev` and run `node scripts/seo-audit.mjs http://localhost:8791`; using `--host localhost` prevents the production canonical-host redirect in Wrangler's local preview. SEO verification is documented in `docs/seo-verification.md`.
+
+### Visitor tools
+
+The standard local preview uses built-in consultation questions. For the Workers AI preview run `npm run cf:ai` on port 8792 with Wrangler signed in. It uses separate local D1 and media storage. Only the AI binding is remote. The “What to ask” button sends a category slug and language. Cloudflare receives a fixed topic prompt and returns a suggested question. There is a 32-generation daily cap per database, with caching by topic and language. If unavailable the guide uses a prepared question. Visitor text, treatment prices and appointments are excluded from the cloud model.
+
+Business Information contains optional HTTPS links for Google reviews, gift cards, memberships and rewards. These are links to hosted services. Blank fields stay hidden. Use Before & After to publish two distinct images with confirmed consent. Removing consent hides both media URLs from public requests. Visitors can remove saved treatments through Saved and Compare. Favorites stay in that browser.

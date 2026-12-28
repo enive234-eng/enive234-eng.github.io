@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ENIVÈ mobile preview</title>
+<style>
+  *{box-sizing:border-box}
+  body{display:flex;flex-direction:column;align-items:center;height:100vh;height:100dvh;margin:0;background:#e8dfd3;color:#49272a;text-align:center;font:15px system-ui}
+  nav{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px auto}
+  button,select{font:inherit;background:#faf5ed;color:inherit;border:0;border-radius:24px;padding:10px 13px;cursor:pointer}
+  button[aria-pressed=true]{background:#502c30;color:white}
+  iframe{display:block;min-height:0;flex:0 1 auto;border:0;width:min(var(--width,390px),100%);height:var(--height,844px);border-radius:32px;box-shadow:0 0 0 6px #311f20,0 12px 32px #3a2a2438;margin:6px auto 12px;background:#fcf8f1}
+  @media(max-width:460px){iframe{box-shadow:none;border-radius:0}}
+</style>
+<nav aria-label="Phone width">
+  <button data-height="640">320</button><button data-height="812">375</button>
+  <button data-height="844" aria-pressed="true">390</button><button data-height="932">430</button>
+  <button id="top">Header</button>
+  <button id="recenter">Map</button>
+  <select id="products" aria-label="Preview a service"><option value="">Products</option></select>
+  <button id="contact">Chat</button>
+  <button id="flyer">Flyer</button>
+</nav>
+<iframe title="ENIVÈ at phone width" allowfullscreen></iframe>
+<script type="module">
+  import {services} from "../js/content.js";
+  const products=document.querySelector('#products');
+  for(const service of services) products.add(new Option(service.name,service.slug));
+  const frame=document.querySelector('iframe');
+  let section = location.hash.slice(1) || 'location';
+  function navigate(target) {
+    const service=services.find(s=>s.slug===(target==='products' ? 'injectables' : target));
+    products.value=service?.slug || '';
+    section=service ? 'products' : target;
+    const path=service ? `../pages/services/${service.slug}.html` : '../index.html';
+    frame.src=path+'?preview=mobile';
+  }
+  function centerMap(){
+    if(section==='products') {
+      const card=frame.contentDocument.querySelector('.product-card');
+      if(card) frame.contentWindow.scrollBy({top:card.getBoundingClientRect().top-70,behavior:'instant'});
+      return;
+    }
+    if(section !== "location") {
+      frame.contentWindow.scrollTo({top:0,behavior:'instant'});
+      return;
+    }
+    const map=frame.contentDocument.querySelector('#location');
+    if(!map) return;
+    const header=frame.contentDocument.querySelector('#site-header');
+    const inset=Math.max(header?.offsetHeight || 0, (frame.clientHeight-map.offsetHeight)/2);
+    frame.contentWindow.scrollBy({top:map.getBoundingClientRect().top-inset,behavior:'instant'});
+  }
+  frame.onload=async()=>{
+    if(section==='chat' || section==='flyer') showPanel(section);
+    await frame.contentDocument.fonts.ready;
+    centerMap();
+    const map=frame.contentDocument.querySelector('#location');
+    if(map) new ResizeObserver(centerMap).observe(map);
+  };
+  navigate(section);
+  products.onchange=()=>navigate(products.value || 'header');
+  document.querySelector('#top').onclick=()=>navigate('header');
+  document.querySelector('#recenter').onclick=()=>navigate('location');
+  function showPanel(name){
+    const doc=frame.contentDocument;
+    doc.querySelector('dialog[open]')?.close();
+    if(name==='chat') doc.querySelector('#mobile-contact button')?.click();
+    else doc.dispatchEvent(new Event('preview-offer'));
+  }
+  document.querySelector('#contact').onclick=()=>showPanel('chat');
+  document.querySelector('#flyer').onclick=()=>showPanel('flyer');
+  for (const button of document.querySelectorAll('[data-height]')) button.onclick=()=>{
+    for(const b of document.querySelectorAll('[data-height]')) b.setAttribute('aria-pressed',String(b===button));
+    frame.style.setProperty('--width',button.textContent+'px');
+    frame.style.setProperty('--height',button.dataset.height+'px');
+    requestAnimationFrame(centerMap);
+  };
+</script>
+</html>

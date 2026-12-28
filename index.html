@@ -55,68 +55,52 @@
     <a class="skip-link" href="#main">Skip to content</a>
     <div id="site-header"></div>
     <main id="main">
-      <section class="hero hero-premium">
-        <div class="hero-copy">
-          <p class="eyebrow">
-            Medical aesthetics & wellness · Sugar Land, Texas
-          </p>
-          <h1>Feel like yourself.<br /><em>Beautifully elevated.</em></h1>
-          <p class="lede">
-            ENIVÈ Wellness &amp; Aesthetics is a Sugar Land-based, provider-led
-            practice where modern aesthetics and personalized wellness come
-            together. Led by a licensed healthcare provider, we offer
-            thoughtfully tailored treatments across aesthetics, skin and laser,
-            IV hydration, weight management, and wellness, with care centered
-            around helping you feel confident, refreshed, and supported at every
-            stage of your journey.
-          </p>
-          <div class="actions">
-            <a class="btn" data-book>Book a complimentary consultation</a
-            ><a class="text-link" href="#services-menu" data-open-services
-              >Explore your options <span aria-hidden="true"><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></a
-            >
+      <section class="ev-cover">
+        <div class="ev-intro">
+          <p class="eyebrow">Medical aesthetics &amp; wellness · Sugar Land, TX</p>
+          <h1>Feel like yourself.<br><em>Beautifully elevated.</em></h1>
+          <p class="lede">From your first facial to a long-term wellness plan, start with a conversation about what you want to change and what you love as it is.</p>
+          <div class="ev-actions">
+            <a class="ev-button" href="https://aespro.biz/AFRY4FP" data-book>Book a complimentary consultation
+              <span class="consult-mark" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" focusable="false">
+                  <path d="M15 2.5a13.5 13.5 0 1 0 14.5 14.6" stroke="currentColor" stroke-opacity=".7" stroke-linecap="round"/>
+                  <path d="M10 22 27 5M16.5 5H27v10.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M10.5 6.5c.55 3.1 1.4 4 4.5 4.5-3.1.55-3.95 1.4-4.5 4.5C10 12.4 9.1 11.55 6 11c3.1-.5 4-1.4 4.5-4.5Z" fill="currentColor"/>
+                </svg>
+              </span></a>
+            <a class="ev-link" href="#discover">Find a treatment <enive-arrow down aria-hidden=true></enive-arrow></a>
           </div>
-          <ul class="hero-assurances" aria-label="Practice highlights">
-            <li>Personalized plans</li>
-            <li>Medical provider-led</li>
-            <li>By appointment only</li>
-          </ul>
         </div>
-        <div class="hero-image">
-          <picture
-            ><source
-              srcset="/assets/images/home-hero.webp"
-              type="image/webp" />
-            <img
-              src="/assets/images/home-hero.jpg"
-              alt="Three women representing inclusive beauty and confident wellness"
-              width="1201"
-              height="1310"
-              fetchpriority="high" /></picture
-          ><span class="image-note">Care, considered in every detail</span
-          ><span
-            class="hero-seal hero-seal-logo"
-            aria-hidden="true"
-          ></span>
+        <figure class="ev-portrait" aria-label="ENIVÈ photography">
+          <img class="ev-slide" src="/assets/images/home-hero.webp" width="1201" height="1310" fetchpriority="high" alt="Three women smiling together, one wearing a spa headband">
+          <figcaption><img src="/assets/images/brand/enive-logo.jpeg" width="100" height="100" alt="ENIVÈ Wellness &amp; Aesthetics"></figcaption>
+        </figure>
+      </section>
+      <nav class="ev-ribbon" aria-label="Visit ENIVÈ">
+        <a href="/pages/about.html#provider">Meet your provider <enive-arrow out aria-hidden=true></enive-arrow></a>
+        <a href="/pages/contact.html">Sugar Land studio <enive-arrow out aria-hidden=true></enive-arrow></a>
+        <a href="/pages/services/concierge-wellness.html">Houston concierge <enive-arrow out aria-hidden=true></enive-arrow></a>
+      </nav>
+      <section class="ev-discover ev-space" id="discover">
+        <div>
+          <p class="ev-label">01 &nbsp; / &nbsp; The treatment finder</p>
+          <h2>What brings<br><em>you in?</em></h2>
+          <p>Choose a goal or look up a treatment to see options, prices and questions to bring to your visit.</p>
+          <a class="ev-link" href="/pages/services/consultations.html">I’d like guidance first <enive-arrow out aria-hidden=true></enive-arrow></a>
+        </div>
+        <div>
+          <label class="ev-search"><span aria-hidden="true">⌕</span><input id="ev-query" type="search" aria-label="Search treatments" placeholder="Search Botox, facials, laser…" autocomplete="off"></label>
+          <div id="ev-goals" aria-label="Filter by goal" role="group"></div>
+          <p role="status" id="ev-count"></p>
+          <div id="ev-results">
+            <a href="/pages/services/injectables.html">Injectables</a>
+            <a href="/pages/services/medical-aesthetics.html">Facials &amp; skin</a>
+            <a href="/pages/services/laser-hair-removal.html">Laser hair removal</a>
+            <a href="/pages/services/medical-weight-loss.html">Medical weight management</a>
+          </div>
         </div>
       </section>
-
-      <aside class="trust-rail" aria-label="ENIVÈ practice qualities">
-        <div class="trust-rail-track">
-          <div class="trust-rail-group">
-            <span>Licensed provider-led care</span><i></i
-            ><span>Personalized plans</span><i></i
-            ><span>Natural-looking refinement</span><i></i
-            ><span>By appointment only</span>
-          </div>
-          <div class="trust-rail-group" aria-hidden="true">
-            <span>Licensed provider-led care</span><i></i
-            ><span>Personalized plans</span><i></i
-            ><span>Natural-looking refinement</span><i></i
-            ><span>By appointment only</span>
-          </div>
-        </div>
-      </aside>
 
       <section class="treatment-preview section sand" aria-labelledby="treatment-preview-title">
         <header class="treatment-preview-head">
@@ -125,7 +109,7 @@
             <h2 id="treatment-preview-title">Explore our services.</h2>
           </div>
           <a class="treatment-preview-all" href="#services-menu" data-open-services>
-            View all treatments <span aria-hidden="true"><svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+            View all treatments <span aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span>
           </a>
         </header>
         <div class="treatment-preview-grid">
@@ -135,7 +119,7 @@
               <h3>Injectables</h3>
               <p>Facial balancing</p>
             </div>
-            <span class="treatment-preview-arrow" aria-hidden="true">→</span>
+            <span class="treatment-preview-arrow" aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span>
           </a>
           <a class="treatment-preview-card" href="/pages/services/medical-aesthetics.html">
             <img src="/assets/images/services/consultations-hero.webp" alt="" width="160" height="200" loading="lazy" />
@@ -143,7 +127,7 @@
               <h3>Facials &amp; skin</h3>
               <p>Skin rejuvenation</p>
             </div>
-            <span class="treatment-preview-arrow" aria-hidden="true">→</span>
+            <span class="treatment-preview-arrow" aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span>
           </a>
           <a class="treatment-preview-card" href="/pages/services/medical-weight-loss.html">
             <img src="/assets/images/services/medical-weight-loss-hero.webp" alt="" width="160" height="200" loading="lazy" />
@@ -151,7 +135,7 @@
               <h3>Medical weight loss</h3>
               <p>Weight management</p>
             </div>
-            <span class="treatment-preview-arrow" aria-hidden="true">→</span>
+            <span class="treatment-preview-arrow" aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span>
           </a>
           <a class="treatment-preview-card" href="/pages/services/iv-hydration.html">
             <img src="/assets/images/services/iv-hydration-hero.webp" alt="" width="160" height="200" loading="lazy" />
@@ -159,11 +143,19 @@
               <h3>IV hydration</h3>
               <p>Wellness treatments</p>
             </div>
-            <span class="treatment-preview-arrow" aria-hidden="true">→</span>
+            <span class="treatment-preview-arrow" aria-hidden="true"><enive-arrow next aria-hidden=true></enive-arrow></span>
           </a>
         </div>
       </section>
 
+      <section class="ev-space ev-results-showcase" hidden>
+        <p class="ev-label">Patient gallery</p><h2>Before <em>&amp; after</em></h2>
+        <div class="before-after-grid" id="before-after-grid"></div><p>Individual results vary.</p>
+      </section>
+      <section class="home-proof ev-space" hidden>
+        <p class="ev-label">In their own words</p><div class="quotes"></div>
+        <a class="ev-link" href="/pages/testimonials.html">More patient stories <enive-arrow out aria-hidden=true></enive-arrow></a>
+      </section>
       <section class="concierge concierge-premium">
         <img
           src="/assets/images/home-concierge.webp"
@@ -185,14 +177,41 @@
         </div>
       </section>
 
+      <section class="ev-space ev-journal" hidden>
+        <p class="ev-label">02 &nbsp; / &nbsp; The ENIVÈ journal</p>
+        <h2>Before <em>your visit.</em></h2>
+        <div id="ev-posts"></div>
+        <a class="ev-link" href="/pages/blog.html">Explore the journal <enive-arrow out aria-hidden=true></enive-arrow></a>
+      </section>
+      <section class="studio-map" id="location" aria-labelledby="studio-title"></section>
       <section class="cta cta-premium">
-        <p class="eyebrow">A thoughtful place to begin</p>
-        <h2>Feel more like yourself.<br /><em>Beautifully elevated.</em></h2>
+        <p class="eyebrow">Sugar Land, Texas · By appointment</p>
+        <h2>Let’s talk<br /><em>about you.</em></h2>
         <div class="actions centered">
           <a class="btn light" data-book>Book a complimentary consultation</a
           ><a class="text-link light-link" href="tel:+18327798731"
             >Call (832) 779-8731</a
           >
+        </div>
+      </section>
+      <section class="section home-faq" id="faq" aria-labelledby="faq-title">
+        <div class="home-faq-content">
+          <p class="eyebrow">Plan your visit</p>
+          <h2 id="faq-title">Frequently asked questions</h2>
+          <div class="faq">
+            <details>
+              <summary>Where is ENIVÈ located?</summary>
+              <p>Our practice is in Sugar Land, Texas. Visit the Contact page for the address and directions.</p>
+            </details>
+            <details>
+              <summary>How do I book a consultation?</summary>
+              <p>Use the booking link on our website to arrange a complimentary consultation. Contact the team if you need help choosing a service.</p>
+            </details>
+            <details>
+              <summary>Do you offer concierge appointments?</summary>
+              <p>Selected concierge services are available across Greater Houston. Contact the team to confirm availability for your location.</p>
+            </details>
+          </div>
         </div>
       </section>
     </main>

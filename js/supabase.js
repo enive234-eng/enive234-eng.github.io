@@ -1,4 +1,8 @@
-export const isConfigured = true;
+// A standalone VS Code Live Server preview only serves files.
+const staticPreview = typeof location !== "undefined" &&
+  ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
+  location.port === "5500" && !document.getElementById("enive-server-data");
+export const isConfigured = !staticPreview;
 const isAdmin = () => location.pathname.startsWith("/admin");
 async function api(path, options) {
   try {

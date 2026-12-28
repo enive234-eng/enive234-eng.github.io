@@ -1,3 +1,9 @@
+import {mountLocalPresence} from "./local-presence.js";
+import {showBookingReport} from "./booking-report.js";
+import { guestLinks, validGuestLink } from "../guest-links.js";
+import { guideQuestions } from "../treatment-guide.js";
+import { appearanceSettings, themeAt } from "../appearance.js";
+import { editHomeSlides } from "./home-slides.js";
 import { automaticSlug } from "./slugs.js";
 import { getAdminContext } from "./auth.js";
 import { BOOKING_URL, services as websiteServices } from "../content.js";
@@ -14,6 +20,7 @@ import {
 const sections = [
   "Dashboard",
   "Website Pages",
+  "Homepage photos",
   "Services",
   "FAQs",
   "Gallery",
@@ -25,11 +32,14 @@ const sections = [
   "Provider",
   "Business Information",
   "Site Settings",
+  "Visibility & SEO",
   "Marketing",
   "Email setup",
   "Inbox",
 ];
 const sectionMeta = {
+  "Visibility & SEO": ["Search, AI & local discovery","◎"],
+  "Homepage photos": ["Slideshow & timing", "▣"],
   FAQs: ["Questions & answers", "?"],
   "Email setup": ["Resend connection & limits", "✉"],
   Dashboard: ["Overview", "◌"],
@@ -45,9 +55,11 @@ const sectionMeta = {
   Marketing: ["VIP leads & email", "✦"],
   Inbox: ["Client inquiries", "@"],
   "Business Information": ["Contact & booking", "⌂"],
-  "Site Settings": ["Headings & SEO", "⚙"],
+  "Site Settings": ["Appearance, headings & SEO", "⚙"],
 };
 const sectionGroups = {
+  "Visibility & SEO": "Growth",
+  "Homepage photos": "Website",
   FAQs: "Website",
   "Email setup": "Growth",
   Dashboard: "Overview",
@@ -207,6 +219,12 @@ async function show(section) {
   active = section;
   shell('<section class="panel loading">Loading content…</section>');
   if (section === "Dashboard") return dashboard();
+  if (section === "Visibility & SEO") {
+    const {visibilityDashboard}=await import("./visibility.js");
+    if(active===section)return visibilityDashboard(shell,demoMode,show);
+    return;
+  }
+  if (section === "Homepage photos") return editHomeSlides(client, shell, demoMode);
   if (section === "Website Pages") return websitePages();
   if (section === "Services") return serviceStudio();
   if (section === "Business Information" || section === "Site Settings")
@@ -271,6 +289,8 @@ async function dashboard() {
     .from("contact_submissions")
     .select("*", { count: "exact", head: true })
     .eq("is_read", false);
+  const interest = demoMode ? null : await fetch("/api/admin/booking-interest")
+    .then(r => r.ok ? r.json() : null).catch(() => null);
   const values = counts.map((x) => x.count ?? 0);
   shell(
     `<section class="dashboard-welcome"><div><p class="kicker">Your website, in your hands</p><h2>Welcome back, ${esc(admin.display_name)}.</h2><p>Add, edit and publish content here—no code required. Drafts stay private until you are ready.</p></div><button class="primary" data-jump="Gallery">Add gallery image</button></section><div class="stats">${[
@@ -282,12 +302,13 @@ async function dashboard() {
     ]
       .map(
         ([n, v, jump], i) =>
-          `<button class="stat" data-jump="${jump}"><span>${n}</span><strong>${v}</strong><i>${String(i + 1).padStart(2, "0")} · Manage →</i></button>`,
+          `<button class="stat" data-jump="${jump}"><span>${n}</span><strong>${v}</strong><i>${String(i + 1).padStart(2, "0")} · Manage <enive-arrow next aria-hidden="true"></enive-arrow></i></button>`,
       )
       .join(
         "",
-      )}</div><div class="dashboard-grid"><section class="panel quick-panel"><div class="panel-head"><div><p class="kicker">Quick actions</p><h2>What would you like to update?</h2></div></div><div class="quick-actions"><button data-jump="Testimonials"><i>“</i><span><strong>Add a client story</strong><small>Publish a review or feature it on the homepage</small></span><b>→</b></button><button data-jump="Gallery"><i>▧</i><span><strong>Curate the gallery</strong><small>Upload, reorder and feature imagery</small></span><b>→</b></button><button data-jump="Business Information"><i>⌂</i><span><strong>Update business details</strong><small>Phone, address, email and booking link</small></span><b>→</b></button></div></section><aside class="panel publishing-guide"><p class="kicker">Publishing guide</p><h2>You always control what goes live.</h2><ol><li><span>01</span><div><strong>Save as draft</strong><small>Work privately and return anytime.</small></div></li><li><span>02</span><div><strong>Review your content</strong><small>Check wording, images and permissions.</small></div></li><li><span>03</span><div><strong>Choose Published</strong><small>Your update becomes visible on the website.</small></div></li></ol></aside></div>`,
+       )}</div>${demoMode?"":`<section class="panel booking-report">${Number.isInteger(interest?.clicks)?`<p>${interest.clicks} total booking link clicks including repeats over 30 days.</p>`:""}</section>`}<div class="dashboard-grid"><section class="panel quick-panel"><div class="panel-head"><div><p class="kicker">Quick actions</p><h2>What would you like to update?</h2></div></div><div class="quick-actions"><button data-jump="Testimonials"><i>“</i><span><strong>Add a client story</strong><small>Publish a review or feature it on the homepage</small></span><b><enive-arrow next aria-hidden="true"></enive-arrow></b></button><button data-jump="Gallery"><i>▧</i><span><strong>Curate the gallery</strong><small>Upload, reorder and feature imagery</small></span><b><enive-arrow next aria-hidden="true"></enive-arrow></b></button><button data-jump="Business Information"><i>⌂</i><span><strong>Update business details</strong><small>Phone, address, email and booking link</small></span><b><enive-arrow next aria-hidden="true"></enive-arrow></b></button></div></section><aside class="panel publishing-guide"><p class="kicker">Publishing guide</p><h2>You always control what goes live.</h2><ol><li><span>01</span><div><strong>Save as draft</strong><small>Work privately and return anytime.</small></div></li><li><span>02</span><div><strong>Review your content</strong><small>Check wording, images and permissions.</small></div></li><li><span>03</span><div><strong>Choose Published</strong><small>Your update becomes visible on the website.</small></div></li></ol></aside></div>`,
   );
+  showBookingReport(app.querySelector(".booking-report"));
   app
     .querySelectorAll("[data-jump]")
     .forEach((b) => (b.onclick = () => show(b.dataset.jump)));
@@ -385,7 +406,7 @@ function serviceCategoryBlock(category, categoryServices, index) {
       <span class="edit-badge">Edit hero &amp; details</span>
     </button>
     <div class="treatment-editor"><div class="treatment-editor-head"><div><p class="kicker">Treatments in this category</p><h3>${categoryServices.length} service${categoryServices.length === 1 ? "" : "s"}</h3></div><button data-add-service="${category.id}">＋ Add treatment</button></div>
-      <div class="treatment-list">${categoryServices.map((service) => `<div class="treatment-row"><button class="treatment-edit" data-edit-service="${service.id}"><span class="treatment-copy"><small>${esc(service.short_description || "Treatment")}</small><strong>${esc(service.name || "Untitled service")}</strong></span><span class="treatment-meta"><b>${esc(service.price_label || "Add price")}</b><span class="status status-${service.status || "draft"}">${esc(service.status || "draft")}</span><i>Edit →</i></span></button><button class="danger-link treatment-delete" data-delete-service="${service.id}" aria-label="Delete ${esc(service.name || "service")}">Delete</button></div>`).join("") || `<div class="treatment-empty"><p>No treatments have been added to this category yet.</p><button data-add-service="${category.id}">Add the first treatment</button></div>`}</div>
+      <div class="treatment-list">${categoryServices.map((service) => `<div class="treatment-row"><button class="treatment-edit" data-edit-service="${service.id}"><span class="treatment-copy"><small>${esc(service.short_description || "Treatment")}</small><strong>${esc(service.name || "Untitled service")}</strong></span><span class="treatment-meta"><b>${esc(service.price_label || "Add price")}</b><span class="status status-${service.status || "draft"}">${esc(service.status || "draft")}</span><i>Edit <enive-arrow next aria-hidden="true"></enive-arrow></i></span></button><button class="danger-link treatment-delete" data-delete-service="${service.id}" aria-label="Delete ${esc(service.name || "service")}">Delete</button></div>`).join("") || `<div class="treatment-empty"><p>No treatments have been added to this category yet.</p><button data-add-service="${category.id}">Add the first treatment</button></div>`}</div>
     </div>
   </article>`;
 }
@@ -455,7 +476,7 @@ async function testimonialManager() {
 }
 
 function renderManager(name, config, extraHtml = "") {
-  if(name==="FAQs") extraHtml = `<section class="panel"><label>Filter questions by page<select id="faq-page-filter"><option value="">All pages</option>${[{slug:"home",name:"Homepage"},...websiteServices].map(p=>`<option value="${p.slug}">${esc(p.name)}</option>`).join('')}</select></label><p>Add a question and answer, choose its page, then set Status to Published. Website updates may take up to one minute.</p></section>`;
+  if(name==="FAQs") extraHtml = `<section class="panel"><label>Filter questions by page<select id="faq-page-filter"><option value="">All pages</option>${[{slug:"home",name:"Homepage"},{slug:"chat",name:"Website chat only"},...websiteServices].map(p=>`<option value="${p.slug}">${esc(p.name)}</option>`).join('')}</select></label><p>The automated guide uses published FAQs. Choose Website chat only to add an answer without displaying it on a page. Use public information only. Allow a minute for updates.</p></section>`;
 
   if (["Blog", "Promotions", "Announcements", "Provider"].includes(name)) {
     renderVisualContentManager(name, config, extraHtml);
@@ -513,7 +534,7 @@ function visualManagerPath(name) {
 function visualContentCard(name, config, record) {
   const controls = `<div class="visual-card-controls"><span class="status status-${record.status || "draft"}">${esc(record.status || "draft")}</span><button data-edit="${record.id}">Edit</button><button class="danger-link" data-delete="${record.id}">Delete</button></div>`;
   if (name === "Announcements")
-    return `<article class="announcement-preview">${controls}<div><span>${esc(record.message || "Add an announcement message")}</span>${record.link_label ? `<b>${esc(record.link_label)} →</b>` : ""}</div><small>${record.starts_at ? `Starts ${date(record.starts_at)}` : "Available immediately"}${record.ends_at ? ` · Ends ${date(record.ends_at)}` : ""}</small></article>`;
+    return `<article class="announcement-preview">${controls}<div><span>${esc(record.message || "Add an announcement message")}</span>${record.link_label ? `<b>${esc(record.link_label)} <enive-arrow next aria-hidden="true"></enive-arrow></b>` : ""}</div><small>${record.starts_at ? `Starts ${date(record.starts_at)}` : "Available immediately"}${record.ends_at ? ` · Ends ${date(record.ends_at)}` : ""}</small></article>`;
   if (name === "Provider") {
     const image = record.image_path ? publicUrl(client, "provider-images", record.image_path) : "";
     return `<article class="provider-preview-card"><div class="provider-preview-photo">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : '<span>Portrait preview</span>'}</div><div class="provider-preview-copy"><p class="kicker">${esc(record.title || "Provider")}</p><h3>${esc(record.name || "Provider name")}${record.credentials ? `, <small>${esc(record.credentials)}</small>` : ""}</h3><p>${esc(record.philosophy || record.biography || "Add a biography and philosophy of care.")}</p><p class="provider-placement">About order: ${Number(record.sort_order) || 0}${record.is_featured ? " · Homepage featured" : ""}</p>${controls}</div></article>`;
@@ -522,7 +543,7 @@ function visualContentCard(name, config, record) {
   const imagePath = name === "Blog" ? record.featured_image_path : record.image_path;
   const image = imagePath ? publicUrl(client, bucket, imagePath) : "";
   const copy = name === "Blog" ? record.excerpt : record.description;
-  return `<article class="editorial-preview-card"><div class="editorial-preview-image">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : `<span>${name === "Blog" ? "Article image" : "Promotion image"}</span>`}</div><div class="editorial-preview-copy"><p class="kicker">${name === "Blog" ? "Journal article" : record.is_featured ? "Featured offer" : "Promotion"}</p><h3>${esc(record.title || "Untitled")}</h3><p>${esc(copy || "Add a short description so clients know what this is about.")}</p>${name === "Promotions" && record.cta_label ? `<span class="button-preview">${esc(record.cta_label)} →</span>` : ""}${controls}</div></article>`;
+  return `<article class="editorial-preview-card"><div class="editorial-preview-image">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : `<span>${name === "Blog" ? "Article image" : "Promotion image"}</span>`}</div><div class="editorial-preview-copy"><p class="kicker">${name === "Blog" ? "Journal article" : record.is_featured ? "Featured offer" : "Promotion"}</p><h3>${esc(record.title || "Untitled")}</h3><p>${esc(copy || "Add a short description so clients know what this is about.")}</p>${name === "Promotions" && record.cta_label ? `<span class="button-preview">${esc(record.cta_label)} <enive-arrow next aria-hidden="true"></enive-arrow></span>` : ""}${controls}</div></article>`;
 }
 
 async function blogCategoryBar() {
@@ -607,7 +628,7 @@ function openEditor(name, config, record) {
 function field([key, label, type, required, extra], record) {
   const value = record[key] ?? "";
   if (type === "hidden") return `<input type="hidden" name="${key}" value="${esc(value)}">`;
-  if (type === "page") return `<label>${label}<select name="${key}" required>${[{slug:"home",name:"Homepage"},...websiteServices].map(p=>`<option value="${p.slug}" ${value===p.slug?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`;
+  if (type === "page") return `<label>${label}<select name="${key}" required>${[{slug:"home",name:"Homepage"},{slug:"chat",name:"Website chat only"},...websiteServices].map(p=>`<option value="${p.slug}" ${value===p.slug?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`;
   if (type === "reference") {
     const list = references[extra.source] || [];
     return `<label>${label}<select name="${key}" ${required ? "required" : ""}><option value="">${required ? "Choose an option" : "None"}</option>${list.map((c) => `<option value="${c.id}" ${value === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>`;
@@ -615,8 +636,14 @@ function field([key, label, type, required, extra], record) {
   if (type === "image") return imageField(key, label, value, extra);
   if (type === "list")
     return `<label class="wide">${label}<textarea name="${key}" ${required ? "required" : ""}>${esc(Array.isArray(value) ? value.join("\n") : value)}</textarea><small>Enter one item per line.</small></label>`;
-  if (type === "faq")
-    return `<label class="wide">${label}<textarea name="${key}" ${required ? "required" : ""}>${esc(Array.isArray(value) ? value.map((item) => `${item.question || ""} | ${item.answer || ""}`).join("\n") : value)}</textarea><small>Use one line per FAQ, separating the question and answer with a vertical bar.</small></label>`;
+  if (type === "faq") {
+    const rows = Array.isArray(value) ? value : [];
+    const extra = rows.filter(f=>!guideQuestions.includes(f.question));
+    return `<details class="wide"><summary>Visit guide</summary>
+      <p>Leave a field blank to use the standard guidance. Have a provider review clinical instructions before publishing.</p>
+      ${guideQuestions.map((q,i)=>`<label>${esc(q)}<textarea name="guide_${i}">${esc(rows.find(f=>f.question===q)?.answer || "")}</textarea></label>`).join("")}
+      </details><label class="wide">${label}<textarea name="${key}">${esc(extra.map(f=>f.question+" | "+f.answer).join("\n"))}</textarea><small>Enter one additional question and answer per line, separated by |.</small></label>`;
+  }
   if (type === "textarea")
     return `<label class="wide">${label}<textarea name="${key}" ${required ? "required" : ""}>${esc(value)}</textarea></label>`;
   if (type === "select")
@@ -625,7 +652,7 @@ function field([key, label, type, required, extra], record) {
     return `<label class="check"><input type="checkbox" name="${key}" ${value ? "checked" : ""}> ${label}</label>`;
   const formatted =
     type === "datetime-local" && value
-      ? new Date(value).toISOString().slice(0, 16)
+      ? new Date(Date.parse(value) - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
       : value;
   const limits =
     key === "rating"
@@ -762,6 +789,12 @@ async function saveRecord(event, name, config, id) {
           })
           .filter((item) => item?.question && item?.answer)),
     );
+  if (Array.isArray(values.faq)) guideQuestions.forEach((question,i)=>{
+    const key = "guide_" + i;
+    const answer = values[key]?.trim();
+    if (answer) values.faq.push({question,answer});
+    delete values[key];
+  });
   button.disabled = true;
   status.textContent = Object.keys(pendingImages).length
     ? "Uploading image…"
@@ -1080,6 +1113,13 @@ async function saveGalleryRecord(event, kind, cfg, id, existingRecord) {
     status.textContent = `Image upload failed: ${imageError.message}`;
     return;
   }
+  const pair = {...existingRecord,...values};
+  if (cfg.needsConsent && values.status==="published" &&
+      (!pair.image_path || !pair.after_image_path || pair.image_path===pair.after_image_path)) {
+    button.disabled=false;
+    status.textContent="Choose separate before and after images to publish a result.";
+    return;
+  }
   if (!id && !values.image_path) {
     button.disabled = false;
     status.textContent = "Please choose an image before saving.";
@@ -1139,7 +1179,7 @@ async function marketing() {
     <section class="marketing-stat-grid">${[[activeLeads.length,"Active audience","People you can email today"],[subscribers.length,"Leads captured","All contacts collected"],[(campaigns || []).length,"Campaigns","Created or sent"],[totalRecipients,"Emails accepted","By the sending provider"]].map(([n,l,d]) => `<article><small>${l}</small><strong>${n}</strong><p>${d}</p></article>`).join("")}</section>
     <section class="marketing-section-heading"><div><p class="kicker">Website conversion</p><h2>Your VIP capture offer</h2></div><span class="status ${offer.enabled !== false ? "status-published" : "status-archived"}">${offer.enabled !== false ? "Live" : "Hidden"}</span></section>
     <div class="marketing-offer-workspace"><aside class="offer-live-preview"><span class="offer-preview-close">×</span><p>ENIVÈ PRIVATE ACCESS</p><h3 data-offer-preview="title">${esc(offer.title || "Unlock Up to 50% Off")}</h3><div></div><span data-offer-preview="description">${esc(offer.description || "Join the ENIVÈ list for private offers and thoughtful care updates.")}</span><b data-offer-preview="button_label">${esc(offer.button_label || "Unlock My Offers")}</b><small data-offer-preview="dismiss_label">${esc(offer.dismiss_label || "No Thanks")}</small></aside>
-      <section class="panel"><div class="panel-head"><div><h2>Edit website offer</h2><p>The preview updates while you type.</p></div></div><form id="offer-settings" class="form-grid"><label class="wide">Headline<input name="title" value="${esc(offer.title || "Unlock Up to 50% Off")}" required></label><label class="wide">Description<textarea name="description" required>${esc(offer.description || "")}</textarea></label><label>Button label<input name="button_label" value="${esc(offer.button_label || "Unlock My Offers")}" required></label><label>Dismiss label<input name="dismiss_label" value="${esc(offer.dismiss_label || "No Thanks, I’ll Pay Full Price")}" required></label><label>Show after (seconds)<input name="delay_seconds" type="number" min="0" max="60" value="${Number(offer.delay_seconds ?? 4)}"></label><label>Show again after (days)<input name="cooldown_days" type="number" min="1" max="365" value="${Number(offer.cooldown_days ?? 30)}"></label><label class="check wide"><input name="enabled" type="checkbox" ${offer.enabled !== false ? "checked" : ""}> Show this offer on the website</label><div class="wide editor-actions"><button class="primary" type="submit">Save website offer</button></div></form></section></div>
+      <section class="panel"><div class="panel-head"><div><h2>Edit website offer</h2><p>The preview updates while you type.</p></div></div><form id="offer-settings" class="form-grid"><label class="wide">Headline<input name="title" value="${esc(offer.title || "Unlock Up to 50% Off")}" required></label><label class="wide">Description<textarea name="description" required>${esc(offer.description || "")}</textarea></label><label>Button label<input name="button_label" value="${esc(offer.button_label || "Unlock My Offers")}" required></label><label>Dismiss label<input name="dismiss_label" value="${esc(offer.dismiss_label || "No Thanks, I’ll Pay Full Price")}" required></label><label>Show after (seconds)<input name="delay_seconds" type="number" min="0" max="60" value="${Number(offer.delay_seconds ?? 4)}"></label><p>Opens on arrival or refresh. Following links within the website keeps it closed.</p><label class="check wide"><input name="enabled" type="checkbox" ${offer.enabled !== false ? "checked" : ""}> Show this offer on the website</label><div class="wide editor-actions"><button class="primary" type="submit">Save website offer</button></div></form></section></div>
     <section class="marketing-section-heading"><div><p class="kicker">Email studio</p><h2>Create a campaign</h2><p>Only active, consented subscribers receive email. Every message includes automatic unsubscribe.</p></div><span>${activeLeads.length} recipient${activeLeads.length === 1 ? "" : "s"}</span></section>
     <div class="campaign-workspace"><section class="panel"><form id="campaign-form" class="form-grid"><label class="wide">Email subject<input name="subject" maxlength="150" required placeholder="A private ENIVÈ offer for you"></label><label>Headline<input name="heading" required placeholder="Your next ritual, thoughtfully rewarded"></label><label>Inbox preview text<input name="preview_text" placeholder="A short inbox preview"></label><label class="wide">Message<textarea name="body" required placeholder="Write your offer details here…"></textarea></label><label>Button label<input name="button_label" placeholder="Book your consultation"></label><label>Button URL<input name="button_url" type="url" placeholder="https://helloenive.com/"></label><div class="wide campaign-send-row"><span>Ready to send to <strong>${activeLeads.length}</strong> active subscriber${activeLeads.length === 1 ? "" : "s"}</span><button class="primary" type="submit" ${activeLeads.length ? "" : "disabled"}>Review & send</button></div><p class="wide" role="status" aria-live="polite"></p></form></section><aside class="email-live-preview"><small>EMAIL PREVIEW</small><p data-email-preview="preview_text">Your inbox preview appears here</p><div class="email-preview-brand">ENIVÈ</div><h3 data-email-preview="heading">Your campaign headline</h3><span data-email-preview="body">Your message will appear here as you write it.</span><b data-email-preview="button_label">BOOK YOUR CONSULTATION</b></aside></div>
     <section class="panel leads-panel"><div class="panel-head"><div><p class="kicker">Audience</p><h2>VIP leads</h2><p>${subscribers.length} captured contact${subscribers.length === 1 ? "" : "s"}</p></div>${subscribers.length ? '<label class="lead-search">Search leads<input id="lead-search" type="search" placeholder="Name, email or phone"></label>' : ""}</div>${subscribers.length ? `<div class="table-wrap"><table class="content-table" id="lead-table"><thead><tr><th>Name</th><th>Contact</th><th>Status</th><th>Joined</th></tr></thead><tbody>${subscribers.map((lead) => `<tr data-lead-row data-search="${esc(`${lead.name} ${lead.email} ${lead.phone}`.toLowerCase())}"><td><strong>${esc(lead.name)}</strong></td><td><a href="mailto:${esc(lead.email)}">${esc(lead.email)}</a><br><a href="tel:${esc(lead.phone)}">${esc(lead.phone)}</a></td><td><span class="status status-${lead.status === "subscribed" ? "published" : "archived"}">${esc(lead.status)}</span></td><td>${date(lead.consented_at)}</td></tr>`).join("")}</tbody></table></div>` : '<div class="empty"><h3>No VIP leads yet</h3><p>New popup submissions will appear here.</p></div>'}</section>
@@ -1156,7 +1196,7 @@ async function marketing() {
   });
   app.querySelector("#offer-settings").onsubmit = async (event) => {
     event.preventDefault(); const form = event.currentTarget, values = Object.fromEntries(new FormData(form));
-    const value = { ...offer, title: values.title, description: values.description, button_label: values.button_label, dismiss_label: values.dismiss_label, delay_seconds: Number(values.delay_seconds), cooldown_days: Number(values.cooldown_days), enabled: form.elements.enabled.checked };
+    const value = { ...offer, title: values.title, description: values.description, button_label: values.button_label, dismiss_label: values.dismiss_label, delay_seconds: Number(values.delay_seconds), enabled: form.elements.enabled.checked };
     const { error: saveError } = await client.from("site_settings").upsert({ key: "lead_offer", value, updated_at: new Date().toISOString() });
     notice(saveError ? saveError.message : "VIP offer saved.", Boolean(saveError));
   };
@@ -1243,15 +1283,53 @@ async function settings(section) {
   }
   const value = data?.value || {};
   shell(
-    `<section class="settings-editor-intro"><div><p class="kicker">Visual website editor</p><h2>${section === "Business Information" ? "Keep every client touchpoint accurate." : "Edit the words shared across your website."}</h2><p>The preview updates as you type. Save when everything reads the way you want it to appear.</p></div><a href="/" target="_blank" rel="noopener">View website <svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></section><div class="settings-workspace"><aside class="settings-live-preview">${settingsPreview(section, value)}</aside><section class="panel settings-panel"><div class="settings-panel-heading"><p class="kicker">Editing</p><h2>${section}</h2><p>These values are reused wherever they appear on the public website.</p></div><form id="settings-form" class="form-grid">${settingFields(section, value)}<div class="wide editor-actions"><button class="primary" type="submit">Save changes</button></div><p class="wide" role="status" aria-live="polite"></p></form></section></div>`,
+    `<section class="settings-editor-intro"><div><p class="kicker">Visual website editor</p><h2>${section === "Business Information" ? "Keep every client touchpoint accurate." : "Manage website appearance and copy."}</h2><p>The preview updates as you type. Save when everything reads the way you want it to appear.</p></div><a href="/" target="_blank" rel="noopener">View website <svg aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></section><div class="settings-workspace"><aside class="settings-live-preview">${settingsPreview(section, value)}</aside><section class="panel settings-panel"><div class="settings-panel-heading"><p class="kicker">Editing</p><h2>${section}</h2><p>These values are reused wherever they appear on the public website.</p></div><form id="settings-form" class="form-grid">${settingFields(section, value)}<div class="wide editor-actions"><button class="primary" type="submit">Save changes</button></div><p class="wide" role="status" aria-live="polite"></p></form></section></div>`,
   );
   const settingsForm = app.querySelector("#settings-form");
+  if(key==="business")mountLocalPresence(settingsForm);
+  if (key === "site") {
+    const {auto_theme, fixed_theme, light_start, dark_start} = settingsForm.elements;
+    function syncThemeControls() {
+      const automatic = auto_theme.checked;
+      fixed_theme.disabled = automatic;
+      light_start.disabled = dark_start.disabled = !automatic;
+      dark_start.setCustomValidity(automatic && light_start.value === dark_start.value
+        ? "Choose different start times for light and dark mode." : "");
+      app.querySelector(".site-copy-preview").classList.toggle("night-sample",
+        automatic ? themeAtForm() === "dark" : fixed_theme.value === "dark");
+    }
+    function themeAtForm() {
+      return themeAt({light_start:light_start.value, dark_start:dark_start.value});
+    }
+    settingsForm.addEventListener("input", syncThemeControls);
+    syncThemeControls();
+  }
   settingsForm.addEventListener("input", () => updateSettingsPreview(section, settingsForm));
   settingsForm.onsubmit = async (e) => {
     e.preventDefault();
     const form = e.currentTarget,
       out = { ...value, ...Object.fromEntries(new FormData(form)) },
       status = form.querySelector("[role=status]");
+    if (key === "business") {
+      for (const [field,title] of guestLinks) {
+        out[field] = out[field].trim();
+        if (out[field] && !validGuestLink(field,out[field])) {
+          status.textContent = "Check the official HTTPS link for " + title + ".";
+          form.elements[field].focus();
+          return;
+        }
+      }
+    }
+    if (key === "site") {
+      out.auto_theme = form.elements.auto_theme.checked;
+      out.fixed_theme = form.elements.fixed_theme.value;
+      out.light_start = form.elements.light_start.value;
+      out.dark_start = form.elements.dark_start.value;
+    }
+    if (demoMode) {
+      status.textContent = "Preview only. Sign in to save these settings.";
+      return;
+    }
     status.textContent = "Saving…";
     const { error } = await client
       .from("site_settings")
@@ -1262,7 +1340,7 @@ async function settings(section) {
 
 function settingsPreview(section, value) {
   if (section === "Business Information")
-    return `<div class="business-preview"><p class="kicker">Contact page preview</p><h3 data-preview="name">${esc(value.name || "Business name")}</h3><a data-preview="phone">${esc(value.phone || "Phone number")}</a><a data-preview="email">${esc(value.email || "Email address")}</a><p data-preview="address">${esc(value.address || "Business address")}</p><small data-preview="hours">${esc(value.hours || "Business hours")}</small><span data-preview="booking_url">Book an appointment →</span></div>`;
+    return `<div class="business-preview"><p class="kicker">Contact page preview</p><h3 data-preview="name">${esc(value.name || "Business name")}</h3><a data-preview="phone">${esc(value.phone || "Phone number")}</a><a data-preview="email">${esc(value.email || "Email address")}</a><p data-preview="address">${esc(value.address || "Business address")}</p><small data-preview="hours">${esc(value.hours || "Business hours")}</small><span data-preview="booking_url">Book an appointment <enive-arrow next aria-hidden="true"></enive-arrow></span></div>`;
   return `<div class="site-copy-preview"><p class="kicker" data-preview="home_eyebrow">${esc(value.home_eyebrow || "Homepage eyebrow")}</p><h3><span data-preview="home_heading">${esc(value.home_heading || "Homepage heading")}</span> <em data-preview="home_heading_accent">${esc(value.home_heading_accent || "Accent heading")}</em></h3><p data-preview="home_intro">${esc(value.home_intro || "Homepage introduction")}</p><hr><small data-preview="footer_kicker">${esc(value.footer_kicker || "Footer eyebrow")}</small><strong><span data-preview="footer_heading">${esc(value.footer_heading || "Footer heading")}</span> <em data-preview="footer_heading_accent">${esc(value.footer_heading_accent || "")}</em></strong></div>`;
 }
 
@@ -1302,7 +1380,25 @@ function settingFields(section, v) {
           ["footer_heading", "Footer main heading"],
           ["footer_heading_accent", "Footer accent heading"],
         ];
-  return fields
+  const prefs = appearanceSettings(v);
+  const appearance = section === "Site Settings" ? `<fieldset class="wide appearance-settings">
+    <legend>Website appearance</legend>
+    <label class="check"><input type="checkbox" role="switch" name="auto_theme" ${prefs.automatic ? "checked" : ""}> Automatic light and dark mode</label>
+    <p>Use each visitor’s local time. Turn this off to use one appearance all day.</p>
+    <div>
+      <label>Light mode starts<input type="time" name="light_start" required value="${prefs.light}"></label>
+      <label>Dark mode starts<input type="time" name="dark_start" required value="${prefs.dark}"></label>
+    </div>
+    <label>When automatic mode is off<select name="fixed_theme">
+      <option value="light">Always light</option>
+      <option value="dark" ${prefs.fixed === "dark" ? "selected" : ""}>Always dark</option>
+    </select></label>
+  </fieldset>` : "";
+  const resources = section === "Business Information" ? `<fieldset class="wide appearance-settings">
+    <legend>Client resources</legend><p>Paste the official Google listing or hosted checkout and program links. Leave a field blank to hide it from the footer.</p>
+    ${guestLinks.map(([key,name])=>`<label>${name}<input type="url" name="${key}" placeholder="https://" value="${esc(v[key]||"")}"></label>`).join("")}
+  </fieldset>` : "";
+  return appearance + resources + fields
     .map(
       ([k, l]) =>
         `<label class="${k.includes("description") || k.includes("intro") ? "wide" : ""}">${l}${k.includes("description") || k.includes("intro") ? `<textarea name="${k}">${esc(v[k] || "")}</textarea>` : `<input name="${k}" value="${esc(v[k] || "")}">`}</label>`,
@@ -1348,7 +1444,7 @@ async function emailSetup() {
   let data;
   try {data=demoMode?{configured:false,sender:'ENIVÈ <security@helloenive.com>',marketingSender:'ENIVÈ <offers@helloenive.com>',recipient:'Your admin email',limits:{daily:80,monthly:2400},usage:{daily:0,monthly:0},recent:[]}:await api('status');}
   catch(e){shell(`<section class="panel"><p>${esc(e.message)}</p></section>`);return;}
-  shell(`<section class="panel"><div class="panel-head"><div><h2>Connect Resend</h2><p>${data.configured?'A key is saved. Send a test to confirm delivery.':'Your domain is verified in Resend. Add a sending API key to connect this website.'}</p></div><span class="status status-${data.configured?'published':'draft'}">${data.configured?'Key connected':'Key needed'}</span></div><p>Create a sending-only key for helloenive.com in <a href="https://resend.com/api-keys" target="_blank" rel="noopener">Resend → API Keys</a>. Paste it below. The key is encrypted on the server and never shown again.</p><form id="email-config-form" class="form-grid"><label class="wide">Resend API key<input name="api_key" type="password" autocomplete="off" spellcheck="false" required placeholder="re_…" maxlength="303" ${data.source==='cloudflare'?'disabled':''}></label><button class="primary" type="submit" ${demoMode||data.source==='cloudflare'?'disabled':''}>${data.configured?'Replace key':'Save connection'}</button><p role="status" class="wide"></p></form></section><section class="panel"><div class="panel-head"><div><h2>Check email delivery</h2><p>Account emails: ${esc(data.sender)}<br>Marketing: ${esc(data.marketingSender)}</p></div></div><p>A test goes only to ${esc(data.recipient)}. Check both your inbox and spam folder. Provider acceptance does not guarantee inbox delivery.</p><button class="primary" id="email-test" ${!data.configured||demoMode?'disabled':''}>Send test email to my admin address</button><p id="email-test-status" role="status"></p></section><section class="panel"><div class="panel-head"><div><h2>Sending limits</h2><p>The website stops sending at these limits instead of automatically upgrading.</p></div></div><p>${data.usage.daily} of ${data.limits.daily} email attempts today · ${data.usage.monthly} of ${data.limits.monthly} this month.</p><p>Marketing is limited to 40 recipients per campaign and 70 per day. Limits include failed or uncertain attempts, and reserve room for account recovery. These limits cover this website only; keep Resend on its Free plan and account for any other apps using the same account.</p><h3>Recent activity</h3>${data.recent.length?`<div class="table-wrap"><table class="content-table"><thead><tr><th>Type</th><th>Status</th><th>Recipients</th><th>Date</th></tr></thead><tbody>${data.recent.map(r=>`<tr><td>${esc(r.kind)}</td><td>${esc(r.state)}</td><td>${r.count}</td><td>${date(r.created_at)}</td></tr>`).join('')}</tbody></table></div>`:'<p>No email attempts yet.</p>'}</section>`);
+  shell(`<section class="panel"><div class="panel-head"><div><h2>Connect Resend</h2><p>${data.configured?'A key is saved. Send a test to confirm delivery.':'Your domain is verified in Resend. Add a sending API key to connect this website.'}</p></div><span class="status status-${data.configured?'published':'draft'}">${data.configured?'Key connected':'Key needed'}</span></div><p>Create a sending-only key for helloenive.com in <a href="https://resend.com/api-keys" target="_blank" rel="noopener">Resend API Keys <enive-arrow out aria-hidden="true"></enive-arrow></a>. Paste it below. The key is encrypted on the server and never shown again.</p><form id="email-config-form" class="form-grid"><label class="wide">Resend API key<input name="api_key" type="password" autocomplete="off" spellcheck="false" required placeholder="re_…" maxlength="303" ${data.source==='cloudflare'?'disabled':''}></label><button class="primary" type="submit" ${demoMode||data.source==='cloudflare'?'disabled':''}>${data.configured?'Replace key':'Save connection'}</button><p role="status" class="wide"></p></form></section><section class="panel"><div class="panel-head"><div><h2>Check email delivery</h2><p>Account emails: ${esc(data.sender)}<br>Marketing: ${esc(data.marketingSender)}</p></div></div><p>A test goes only to ${esc(data.recipient)}. Check both your inbox and spam folder. Provider acceptance does not guarantee inbox delivery.</p><button class="primary" id="email-test" ${!data.configured||demoMode?'disabled':''}>Send test email to my admin address</button><p id="email-test-status" role="status"></p></section><section class="panel"><div class="panel-head"><div><h2>Sending limits</h2><p>The website stops sending at these limits instead of automatically upgrading.</p></div></div><p>${data.usage.daily} of ${data.limits.daily} email attempts today · ${data.usage.monthly} of ${data.limits.monthly} this month.</p><p>Marketing is limited to 40 recipients per campaign and 70 per day. Limits include failed or uncertain attempts, and reserve room for account recovery. These limits cover this website only; keep Resend on its Free plan and account for any other apps using the same account.</p><h3>Recent activity</h3>${data.recent.length?`<div class="table-wrap"><table class="content-table"><thead><tr><th>Type</th><th>Status</th><th>Recipients</th><th>Date</th></tr></thead><tbody>${data.recent.map(r=>`<tr><td>${esc(r.kind)}</td><td>${esc(r.state)}</td><td>${r.count}</td><td>${date(r.created_at)}</td></tr>`).join('')}</tbody></table></div>`:'<p>No email attempts yet.</p>'}</section>`);
   const contactSettings = data.contactNotifications || { enabled: true, recipient: demoMode ? "" : data.recipient };
   app.querySelector('.admin-main').insertAdjacentHTML('beforeend', `<section class="panel"><div class="panel-head"><div><h2>Contact form notifications</h2><p>Receive new website inquiries by email and keep a copy in the admin inbox. Reply directly to the email to reach the sender.</p></div></div>${!data.configured?'<p>Connect Resend above to enable email delivery. Contact messages will still be saved in the admin inbox.</p>':''}<form id="contact-email-form" class="form-grid"><label class="check wide"><input type="checkbox" name="enabled" ${contactSettings.enabled?'checked':''}> Email me new contact submissions</label><label class="wide">Send inquiries to<input type="email" name="recipient" value="${esc(contactSettings.recipient)}" autocomplete="email" maxlength="254" required></label><button class="primary" type="submit" ${demoMode?'disabled':''}>Save notification settings</button><p class="wide" role="status"></p></form></section>`);
   app.querySelector('#contact-email-form').onsubmit=async event=>{

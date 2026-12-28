@@ -3,7 +3,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "cf:dev": "npm run build && wrangler dev",
+    "cf:dev": "npm run build && npm run cf:migrate:local && wrangler dev --local --host localhost --port 8791",
+    "cf:ai": "npm run build && wrangler d1 migrations apply enive --local --persist-to .wrangler/ai-preview && wrangler dev --persist-to .wrangler/ai-preview --host localhost --port 8792",
     "cf:deploy": "npm run build && wrangler deploy",
     "cf:migrate:local": "wrangler d1 migrations apply enive --local",
     "cf:migrate": "wrangler d1 migrations apply enive --remote",
@@ -16,6 +17,7 @@
     "wrangler": "^4.34.0"
   },
   "dependencies": {
-    "jose": "^6.2.12"
+    "jose": "^6.2.12",
+    "qrcode-generator": "2.0.4"
   }
 }

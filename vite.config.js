@@ -1,3 +1,4 @@
+import { productPhotos, servicePhotos } from "./js/product-images.js";
 import sharp from "sharp";
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
@@ -39,6 +40,7 @@ const legalInputs = Object.fromEntries(
 // reproduces that rewrite for `vite dev` and `vite preview` so the same URLs work locally.
 function blogCleanUrls() {
   const rewrite = (req) => {
+    if (req.url?.startsWith("/treatments/")) req.url = "/pages/treatment.html";
     const path = (req.url || "").split("?")[0];
     if (/^\/blog\/[^/]+\/?$/.test(path)) req.url = "/pages/blog-post.html";
   };
@@ -90,6 +92,8 @@ function brandIcons() {
 // URLs. Vite cannot discover asset paths that only appear inside template strings.
 function runtimeAssets() {
   const stableAssets = [
+    ...[...productPhotos.keys(), ...servicePhotos.keys()].map(name => `assets/images/products/${name}.webp`),
+    ...["expression","profile","texture"].map(name => `assets/images/journal/${name}.webp`),
     "assets/images/home-hero.webp",
     "assets/images/home-concierge.webp",
     "assets/images/enive-hero.jpg",
@@ -119,8 +123,8 @@ function runtimeAssets() {
           source: readFileSync(resolve(root, fileName)),
         });
       });
-      for (const source of stableAssets.filter(path => path.startsWith("assets/images/services/") && path.endsWith(".webp"))) {
-        for (const width of [480, 800, 1200]) {
+      for (const source of stableAssets.filter(path => /^assets\/images\/(services\/|journal\/|home-hero\.)/.test(path) && path.endsWith(".webp"))) {
+        for (const width of source.includes("/services/") ? [320, 480, 800, 1200] : [480, 800]) {
           const name = source.split("/").pop().replace(".webp", `-${width}.webp`);
           this.emitFile({type: "asset", fileName: `assets/images/responsive/${name}`, source: await sharp(resolve(root, source)).resize({width, withoutEnlargement: true}).webp({quality: 78}).toBuffer()});
         }
@@ -142,6 +146,7 @@ export default defineConfig({
         gallery: resolve(root, "pages/gallery.html"),
         testimonials: resolve(root, "pages/testimonials.html"),
         blog: resolve(root, "pages/blog.html"),
+        treatment: resolve(root, "pages/treatment.html"),
         blogPost: resolve(root, "pages/blog-post.html"),
         contact: resolve(root, "pages/contact.html"),
         notFound: resolve(root, "404.html"),

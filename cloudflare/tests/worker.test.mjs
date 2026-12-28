@@ -16,6 +16,7 @@ function environment() {
  db.exec(readFileSync(new URL('../migrations/0003_password_auth.sql',import.meta.url),'utf8'));
  db.exec(readFileSync(new URL('../migrations/0004_password_recovery.sql',import.meta.url),'utf8'));
  db.exec(readFileSync(new URL('../migrations/0005_faqs_email_limits.sql',import.meta.url),'utf8'));
+ db.exec(readFileSync(new URL('../migrations/0013_medical_reviews.sql',import.meta.url),'utf8'));
  const DB={prepare(sql){let values=[];return {bind(...v){values=v;return this;},async all(){return {results:db.prepare(sql).all(...values)};},async first(){return db.prepare(sql).get(...values)||null;},async run(){return {meta:db.prepare(sql).run(...values)};}};}};
  const media=new Map(); const MEDIA={async put(key,data,options){media.set(key,{body:data,httpEtag:'"test"',writeHttpMetadata(h){h.set('content-type',options.httpMetadata.contentType);}});},async get(key){return media.get(key);},async delete(key){media.delete(key);}};
  return {...envBase,DB,MEDIA,ASSETS:{fetch:async()=>new Response('assets')},db};
@@ -340,4 +341,384 @@ test('marketing uses one idempotent batch and refuses duplicate campaigns',async
  assert.equal((await call(env,'/api/admin/marketing-send',payload,headers)).status,200);
  assert.equal((await call(env,'/api/admin/marketing-send',payload,headers)).status,409);assert.equal(batches,1);
  }finally{globalThis.fetch=original;}
+});
+
+test('scheduled journal articles stay out of the list, permalink and sitemap until publication', async()=>{
+ const env=environment();
+ env.db.exec(readFileSync(new URL('../migrations/0006_journal.sql',import.meta.url),'utf8'));
+ env.db.exec("UPDATE blog_posts SET published_at=datetime('now','+1 day') WHERE slug='reading-a-treatment-estimate'");
+ const {data}=await (await call(env,'/api/public/data/blog_posts',{action:'select'})).json();
+ assert.equal(data.length,2);
+ assert.equal((await call(env,'/blog/reading-a-treatment-estimate')).status,404);
+ assert.doesNotMatch(await (await call(env,'/sitemap.xml')).text(),/reading-a-treatment-estimate/);
+});
+
+test('finder and sitemap respect treatment availability and distinct content',async()=>{
+ const env=environment();
+ const {catalog}=await import('../seo.js');
+ const {entries,matches,treatmentPage}=await import('../../js/discovery.js');
+ const all=entries(await catalog(env));
+ assert.deepEqual(all.filter(x=>matches(x,'Expression lines','')).map(x=>x.item.name),['Botox','Xeomin']);
+ assert.ok(all.some(x=>matches(x,'Skin texture','facials')));
+ const botox=all.find(x=>x.item.slug==='injectables-botox');
+ assert.match(treatmentPage(botox),/\$12 \/ unit/);
+ const sitemap=async()=> (await call(env,'/sitemap.xml')).text();
+ assert.match(await sitemap(),/treatments\/injectables-botox/);
+ assert.doesNotMatch(await sitemap(),/treatments\/iv-hydration-ignite/);
+ env.db.exec("UPDATE services SET status='draft' WHERE slug='injectables-botox'");
+ assert.doesNotMatch(await sitemap(),/treatments\/injectables-botox/);
+ assert.equal((await call(env,'/treatments/injectables-botox')).status,404);
+});
+
+test('booking counter accepts same-origin clicks and only admins can see totals',async()=>{
+ const env=environment();
+ env.db.exec(readFileSync(new URL('../migrations/0007_booking_interest.sql',import.meta.url),'utf8'));
+ const path='/api/public/booking-click';
+ assert.equal((await call(env,path,null,{},'POST')).status,403);
+ for(let i=0;i<2;i++) assert.equal((await call(env,path,null,{origin:env.SITE_URL},'POST')).status,204);
+ assert.equal((await call(env,'/api/admin/booking-interest')).status,401);
+ const res=await call(env,'/api/admin/booking-interest',null,{'Cf-Access-Authenticated-User-Email':env.ADMIN_EMAIL,'Cf-Access-Jwt-Assertion':await token()});
+ assert.deepEqual(await res.json(),{clicks:2});
+});
+
+test('homepage slideshow photos and playback settings survive an authenticated edit', async () => {
+  const env = environment();
+  const { heroSettings } = await import('../../js/hero-slides.js');
+  const slides = [
+    {src:'/media/gallery-images/slides/homepage-12345678.webp', alt:'Studio entrance'},
+    {src:'/assets/images/home-hero.webp', alt:'Group portrait'},
+  ];
+  const value = {slides, seconds:9, autoplay:false};
+  const spec = {action:'upsert',values:{key:'home_slides',value}};
+  const api = '/api/admin/data/site_settings';
+  assert.equal((await call(env,api,spec)).status,401);
+  assert.equal((await call(env,api,spec,{'Cf-Access-Jwt-Assertion':await token()})).status,200);
+  const result = await call(env,'/api/public/data/site_settings',{action:'select'});
+  const settings = (await result.json()).data.find(row => row.key === 'home_slides');
+  assert.deepEqual(heroSettings(settings.value),value);
+  const fallback = heroSettings({seconds:0,slides:[{src:'https://example.org/photo.png'}]});
+  assert.equal(fallback.seconds,6);
+  assert.equal(fallback.slides[0].src,'/assets/images/home-hero.webp');
+});
+
+test('public site settings preserve an admin’s fixed and automatic appearance choices', async () => {
+  const env = environment();
+  const { themeAt } = await import('../../js/appearance.js');
+  const headers = {'Cf-Access-Jwt-Assertion': await token()};
+  for (const automatic of [false, true]) {
+    const value = {
+      auto_theme:automatic, fixed_theme:'dark', light_start:'08:30', dark_start:'20:30',
+      home_heading:'Welcome',
+    };
+    const body = {action:'upsert',values:{key:'site',value}};
+    const api = '/api/admin/data/site_settings';
+    assert.equal((await call(env,api,body)).status,401);
+    assert.equal((await call(env,api,body,headers)).status,200);
+    const res = await call(env,'/api/public/data/site_settings',{action:'select'});
+    const site = (await res.json()).data.find(s=>s.key==='site').value;
+    assert.deepEqual(site,value);
+    assert.equal(themeAt(site,new Date(2026,0,1,20,15)), automatic ? 'light' : 'dark');
+  }
+});
+
+test('chat-only FAQs are editable by admins and drafts stay private', async () => {
+  const env = environment();
+  const headers={'Cf-Access-Jwt-Assertion':await token()};
+  for (const status of ['published','draft']) {
+    const values={page_slug:'chat',question:'Do you accept gift cards?',answer:status,status,sort_order:0};
+    const result=await call(env,'/api/admin/data/faqs',{action:'insert',values},headers);
+    assert.equal(result.status,200);
+  }
+  const res=await call(env,'/api/public/data/faqs',{action:'select',filters:[{column:'page_slug',op:'eq',value:'chat'}]});
+  const {data}=await res.json();
+  assert.deepEqual(data.map(f=>f.answer),['published']);
+});
+
+test('saved visit guidance reaches only the selected treatment and its chat',async()=>{
+  const env=environment();
+  const {catalog}=await import('../seo.js');
+  const {entries,treatmentPage}=await import('../../js/discovery.js');
+  const {createGuide}=await import('../../js/guide-model.js');
+  const {guideQuestions}=await import('../../js/treatment-guide.js');
+  const faq=[{question:guideQuestions[0],answer:'Bring your <questions> & dates.'},
+    {question:'Can I bring a list?',answer:'Yes.'}];
+  const result=await call(env,'/api/admin/data/services',{action:'update',values:{faq},
+    filters:[{column:'id',op:'eq',value:'service-injectables-botox'}]},
+    {'Cf-Access-Jwt-Assertion':await token()});
+  assert.equal(result.status,200);
+  const categories=await catalog(env);
+  const page=slug=>treatmentPage(entries(categories).find(entry=>entry.item.slug===slug));
+  assert.match(page('injectables-botox'),/Bring your &lt;questions&gt; &amp; dates/);
+  assert.match(page('injectables-botox'),/Can I bring a list/);
+  assert.doesNotMatch(page('injectables-xeomin'),/Bring your &lt;questions/);
+  const ask=createGuide(categories,{},[],null,'injectables-botox');
+  assert.match(ask('How much is it?')[0],/\$12 \/ unit/);
+  assert.match(ask('Preparation')[0],/Bring your <questions>/);
+  assert.match(ask('Is it safe for me?')[0],/licensed provider/);
+});
+
+test('patient photo pairs require consent, both files and publication on direct reads', async()=>{
+ const env=environment();
+ const key='before-after-images/left.webp';
+ await env.MEDIA.put(key,'example',{httpMetadata:{contentType:'image/webp'}});
+ const read=()=>call(env,'/media/'+key);
+ assert.equal((await read()).status,404);
+ const update=(state,ok,after)=>env.db.prepare("UPDATE gallery_items SET status=?,consent_confirmed=?,after_image_path=? WHERE id='pair'").run(state,ok,after);
+ env.db.exec("INSERT INTO gallery_items(id,kind,category,image_path,alt_text) VALUES ('pair','before_after','Visit','left.webp','example')");
+ for(const args of [['draft',1,'right.webp'],['published',0,'right.webp'],['published',1,null],['published',1,'left.webp']]){
+   update(...args);
+   assert.equal((await read()).status,404);
+ }
+ update('published',1,'right.webp');
+ const visible=await read();
+ assert.equal(visible.status,200);
+ assert.match(visible.headers.get('cache-control'),/no-store/);
+ update('published',0,'right.webp');
+ assert.equal((await read()).status,404);
+});
+
+test('AI uses only approved topic and language, caps requests and drops unsupported answers',async()=>{
+ const env=environment();
+ const path='/api/public/visit-question/en/injectables';
+ let calls=0;
+ env.AI={run:async(model,input)=>{
+   calls++;
+   assert.match(input.messages[0].content,/price estimate/);
+   assert.doesNotMatch(input.messages[0].content,/visitor message/);
+   return {response:calls===1?'How do you calculate the overall cost of the visit?':'We guarantee results.'};
+ }};
+ assert.equal((await call(env,path+'?text=visitor%20message')).status,400);
+ assert.equal((await call(env,path,null,{},'POST')).status,400);
+ assert.equal((await (await call(env,path)).json()).question,'How do you calculate the overall cost of the visit?');
+ for(let i=0;i<33;i++) assert.equal((await (await call(env,path)).json()).question,null);
+ assert.equal(calls,32);
+});
+
+test('published treatment reading follows the journal, including edits, drafts and scheduled articles',async()=>{
+  const env=environment();
+  for(const migration of ['0006_journal','0008_education','0009_treatment_reading']){
+    env.db.exec(readFileSync(new URL('../migrations/'+migration+'.sql',import.meta.url),'utf8'));
+  }
+  const {catalog,relatedReading}=await import('../seo.js');
+  const {entries,treatmentPage}=await import('../../js/discovery.js');
+  const {articleBody,education}=await import('../../js/education.js');
+  const all=entries(await catalog(env));
+  let count=0;
+  for(const entry of all){
+    const info=education(entry);
+    const post=await relatedReading(env,entry);
+    if(!info) {
+      assert.match(entry.item.slug,/retatrutide|exosome/);
+      assert.equal(post,null);
+      continue;
+    }
+    count++;
+    assert.ok(info.outcome && info.risk && info.faq.length,entry.item.slug);
+    const html=treatmentPage(entry,undefined,post);
+    assert.ok(html.includes('/blog/'+info.article),entry.item.slug);
+    assert.ok(html.includes('Safety considerations'));
+  }
+  assert.equal(count,44);
+  const botox=all.find(e=>e.item.name==='Botox');
+  const entry=await relatedReading(env,botox);
+  assert.equal(entry.slug,'expression-lines-and-botox');
+  const full=env.db.prepare('SELECT * FROM blog_posts WHERE slug=?').get(entry.slug);
+  assert.match(articleBody(full),/<h2>Watch the line move<\/h2>/);
+  assert.match(articleBody({...full,body:'## <script>'}),/&lt;script&gt;/);
+  env.db.prepare("UPDATE blog_posts SET title='Edited <title>' WHERE slug=?").run(entry.slug);
+  assert.match(treatmentPage(botox,undefined,await relatedReading(env,botox)),/Edited &lt;title&gt;/);
+  env.db.prepare("UPDATE blog_posts SET status='draft' WHERE slug=?").run(entry.slug);
+  assert.equal(await relatedReading(env,botox),null);
+  env.db.prepare("UPDATE blog_posts SET status='published',published_at=datetime('now','+7 days') WHERE slug=?").run(entry.slug);
+  assert.equal(await relatedReading(env,botox),null);
+});
+
+test('booking report separates page starts, repeat clicks and daily confirmed counts',async()=>{
+ const env=environment();
+ for(const file of ['0007_booking_interest','0010_booking_metrics'])
+   env.db.exec(readFileSync(new URL('../migrations/'+file+'.sql',import.meta.url),'utf8'));
+ env.DB.batch=statements=>Promise.all(statements.map(s=>s.run()));
+ const path='/api/public/booking-event',report='/api/admin/booking-report';
+ const origin={origin:env.SITE_URL};
+ const admin={...origin,'Cf-Access-Authenticated-User-Email':env.ADMIN_EMAIL,'Cf-Access-Jwt-Assertion':await token()};
+ const view={device:'mobile',channel:'search',event:'view',placement:'none'};
+ assert.equal((await call(env,path,view)).status,403);
+ assert.equal((await call(env,path,{...view,channel:'anything'},origin)).status,400);
+ for(const privacy of [{DNT:'1'},{'Sec-GPC':'1'}])
+   assert.equal((await call(env,path,view,{...origin,...privacy})).status,204);
+ for(const event of ['view','view','start','repeat'])
+   assert.equal((await call(env,path,{...view,event,placement:event==='view'?'none':'dock'},origin)).status,204);
+ assert.equal((await call(env,report)).status,401);
+ const data=await (await call(env,report,null,admin)).json();
+ assert.deepEqual(Object.fromEntries(data.rows.map(r=>[r.event,r.total])),{view:2,start:1,repeat:1});
+ assert.deepEqual(data.confirmed,[]);
+ const day=data.day;
+ assert.equal((await call(env,report,{day,total:1},origin)).status,401);
+ for(const payload of [{day,total:-1},{day,total:0.1},{day:'2025-02-30',total:2}])
+   assert.equal((await call(env,report,payload,admin)).status,400);
+ for(const total of [0,2]){
+   const saved=await (await call(env,report,{day,total},admin)).json();
+   assert.deepEqual(saved.confirmed,[{day,total}]);
+ }
+ const {reportHTML}=await import('../../js/admin/booking-report.js');
+ assert.match(reportHTML(data),/50.0% booking start rate/);
+});
+
+test('booking sources use coarse categories with explicit campaign medium first',async()=>{
+ const {channelFor}=await import('../../js/booking-events.js');
+ assert.equal(channelFor('CPC','www.google.com'),'paid');
+ assert.equal(channelFor('','www.google.com'),'search');
+ assert.equal(channelFor('','m.instagram.com'),'social');
+ assert.equal(channelFor('','helloenive.com','helloenive.com'),'internal');
+ assert.equal(channelFor('','example.org'),'referral');
+ assert.equal(channelFor('',''),'direct');
+});
+
+test('journal edition formats five guides and preserves changed copy',async()=>{
+ const {journalStory}=await import('../../js/education.js');
+ const env=environment();
+ const migrate=name=>env.db.exec(readFileSync(new URL('../migrations/'+name+'.sql',import.meta.url),'utf8'));
+ migrate('0006_journal');
+ migrate('0008_education');
+ env.db.exec("SAVEPOINT originals");
+ env.db.exec("UPDATE blog_posts SET body='Custom text' WHERE id='enive-hosting'");
+ migrate('0011_journal_edition');
+ assert.equal(env.db.prepare("SELECT body FROM blog_posts WHERE id='enive-hosting'").get().body,'Custom text');
+ env.db.exec("ROLLBACK TO originals");
+ migrate('0011_journal_edition');
+ const posts=env.db.prepare("SELECT * FROM blog_posts WHERE id LIKE 'enive-%'").all();
+ assert.equal(posts.length,5);
+ for(const post of posts){
+   const html=journalStory(post,post.featured_image_path,'https://aespro.biz/AFRY4FP');
+   assert.equal(html.match(/<h2>/g)?.length,3,post.slug);
+   assert.match(html,/<blockquote>/);
+   assert.match(html,/min read/);
+   assert.match(html,/data-book/);
+ }
+ assert.match(journalStory({title:'Test',body:'> <img>'},null,'/'),/&lt;img&gt;/);
+});
+
+test("journal supports ten explainers, with interactive diagrams and comparisons for medical topics",async()=>{
+ const {learningSections}=await import('../../js/journal-science.js');
+ const {journalStory}=await import('../../js/education.js');
+ const posts=JSON.parse(readFileSync(new URL('../../pages/journal-preview.json',import.meta.url),'utf8'));
+ assert.equal(posts.length,10);
+ const diagrams=new Set();
+ for(const post of posts){
+   const extra=learningSections(post.slug);
+   const html=journalStory(post,null,'/',extra);
+   assert.match(html,/Key takeaways/);
+   assert.match(html,/Myth &amp; fact/);
+   assert.doesNotMatch(html,/Medically reviewed/);
+   if(post.blog_categories.name==='Treatment science'){
+     diagrams.add(extra.figure);
+     assert.match(extra.figure,/<svg/);
+     assert.equal(html.match(/class="science-pair"/g).length,3);
+     assert.match(html,/Preview ·/);
+     assert.match(html,/Sources and further reading/);
+   }else assert.match(html,/Published December/);
+ }
+ assert.equal(diagrams.size,5);
+ assert.deepEqual(learningSections('toString'),{});
+});
+
+test("review credit requires fresh attestation and expires after a change",async()=>{
+ const {journalStory}=await import('../../js/education.js');
+ const env=environment();
+
+ const headers={'Cf-Access-Authenticated-User-Email':env.ADMIN_EMAIL,'Cf-Access-Jwt-Assertion':await token(),origin:env.SITE_URL};
+ const path='/api/admin/data/blog_posts';
+ const post={id:"example",slug:"example",title:"Test",body:"Text",status:"published",published_at:"2025-01-01"};
+ const review={reviewer_name:"Example <Test>",reviewer_credentials:"Example credentials",reviewed_on:"2025-01-02"};
+ const update=values=>call(env,path,{action:"update",values,filters:[{column:"id",op:"eq",value:post.id}]},headers);
+ const render=()=>journalStory(env.db.prepare("SELECT * FROM blog_posts WHERE id='example'").get(),null,"/");
+ assert.equal((await call(env,path,{action:'insert',values:{...post,...review}},headers)).status,200);
+ assert.doesNotMatch(render(),/Medically reviewed/);
+ const confirmed={...post,...review,review_confirmed:true};
+ for(const invalid of [{reviewer_credentials:" "},{reviewed_on:"2099-01-01"},{reviewed_on:"2025-02-30"},{review_stamp:"fake"}])
+   assert.equal((await update({...confirmed,...invalid})).status,400);
+ assert.equal((await update(confirmed)).status,200);
+ assert.match(render(),/Medically reviewed by Example &lt;Test&gt;/);
+ assert.match(render(),/Reviewed January 2, 2025/);
+ assert.equal((await update({body:"Changed copy"})).status,200);
+ assert.doesNotMatch(render(),/Medically reviewed/);
+});
+
+test("visibility controls are private and consistent with the sitemap",async()=>{
+ const env=environment(), path="/api/admin/visibility";
+ const headers={origin:env.SITE_URL,'Cf-Access-Jwt-Assertion':await token(),'Cf-Access-Authenticated-User-Email':env.ADMIN_EMAIL};
+ assert.equal((await call(env,path)).status,401);
+ assert.equal((await call(env,"/api/admin/search-performance")).status,401);
+ const report=await (await call(env,"/api/admin/search-performance",null,headers)).json();
+ assert.equal(report.Google.status,"Not connected");
+ assert.equal(report.Bing.status,"Not connected");
+ const settings={google:"verification_test",bing:"bing_test",pages:{
+  "/pages/about.html":{exclude:true},
+  "/pages/contact.html":{topic:"internal topic",canonical:"/"},
+  "/treatments/iv-hydration-ignite":{title:"Still excluded"}
+ }};
+ assert.equal((await call(env,path,settings,headers)).status,200);
+ const xml=await (await call(env,"/sitemap.xml")).text();
+ assert.doesNotMatch(xml,/about\.html|contact\.html|iv-hydration-ignite/);
+ assert.match(xml,/injectables-restylane-kysse/);
+ const publicData=await (await call(env,"/api/public/data/site_settings",{action:"select"})).text();
+ assert.doesNotMatch(publicData,/internal topic|verification_test/);
+ for(const value of [{google:'<script>'},{pages:{"/":{image:"https://external.example/image.jpg"}}},{pages:{"/":{canonical:"/blog/missing"}}},{pages:{"/":{canonical:"//external.example"}}}])
+  assert.equal((await call(env,path,value,headers)).status,400);
+});
+
+test("AI search referrals remain distinct from training crawlers and direct traffic",async()=>{
+ const {channelFor}=await import('../../js/booking-events.js');
+ for(const host of ["chatgpt.com","www.perplexity.ai","gemini.google.com","claude.ai","copilot.microsoft.com"])assert.equal(channelFor("",host),"ai");
+ assert.equal(channelFor("","fakechatgpt.com"),"referral");
+ assert.equal(channelFor("paid","chatgpt.com"),"paid");
+});
+
+test("scheduled visibility checks rotate and retain prior findings",async()=>{
+ const env=environment();
+ await worker.scheduled({scheduledTime:1000},env);
+ await worker.scheduled({scheduledTime:2000},env);
+ const report=JSON.parse(env.db.prepare("SELECT value FROM site_settings WHERE key='search_checks'").get().value);
+ assert.equal(report.offset,4);
+ assert.equal(Object.keys(report.checks).length,4);
+ assert.equal(report.time,2000);
+ assert.ok(report.checks["/"].issues.length);
+});
+
+test('Journal RSS includes only listed current articles and escapes editorial text',async()=>{
+ const env=environment();
+ env.db.exec(`INSERT INTO blog_posts(id,slug,title,status,published_at) VALUES
+ ('1','public','Care & <skin>','published','2020-01-01 00:00:00'),
+ ('2','private','Secret','draft',NULL),
+ ('3','coming','Soon','published','2999-01-01'),
+ ('4','excluded','Excluded','published',NULL);
+ INSERT OR REPLACE INTO site_settings(key,value) VALUES('visibility','{"pages":{"/blog/excluded":{"exclude":true}}}')`);
+ const res=await call(env,'/journal.xml');
+ assert.equal(res.status,200);
+ assert.match(res.headers.get('content-type'),/application\/rss\+xml/);
+ const xml=await res.text();
+ assert.equal(xml.match(/<item>/g)?.length,1);
+ assert.match(xml,/Care &amp; &lt;skin&gt;/);
+ assert.match(xml,/<guid>https:\/\/helloenive.com\/blog\/public<\/guid>/);
+ assert.match(xml,/Wed, 01 Jan 2020 00:00:00 GMT/);
+});
+
+test('signed-in dashboard changes reach public phone and homepage settings', async () => {
+  const env = passwordEnv();
+  const password = 'LocalSettingsTest42!';
+  assert.equal((await recover(env, password)).status, 200);
+  const session = await login(env, password);
+  assert.equal(session.status, 200);
+  const headers = {...sameOrigin, cookie: session.headers.get('set-cookie').split(';')[0]};
+  const changes = {business: {phone: '(281) 555-0143'}, site: {home_heading: 'Saved homepage heading'}};
+  for (const [key, value] of Object.entries(changes)) {
+    const saved = await call(env, '/api/admin/data/site_settings', {action: 'upsert', values: {key, value}}, headers);
+    assert.equal(saved.status, 200);
+  }
+  const result = await call(env, '/api/public/data/site_settings', {action: 'select'});
+  assert.equal(result.status, 200);
+  const {data} = await result.json();
+  for (const [key, value] of Object.entries(changes)) {
+    assert.deepEqual(data.find(row => row.key === key)?.value, value);
+  }
 });

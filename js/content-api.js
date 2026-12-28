@@ -7,6 +7,10 @@ export function storageUrl(bucket, path) {
 }
 
 const serverData = JSON.parse(document.getElementById("enive-server-data")?.textContent || "{}");
+export const guideFaqs = serverData.guideFaqs || [];
+export const serverMetadata = serverData.metadata || {};
+export const relatedTreatment = serverData.related;
+export const initialSite = serverData.settings?.site;
 export async function fetchServiceCatalog() {
   if (serverData.catalog) return serverData.catalog;
   if (!isConfigured) return null;
@@ -157,8 +161,16 @@ export async function fetchGalleryItems(kind) {
   return data;
 }
 
+let previewPosts;
+function loadPreviewPosts() {
+  return previewPosts ??= fetch("/pages/journal-preview.json", {cache:"no-cache"})
+    .then(response => response.ok ? response.json() : [])
+    .catch(() => []);
+}
+
 export async function fetchBlogPosts() {
-  if (!isConfigured) return null;
+  if (serverData.posts) return serverData.posts;
+  if (!isConfigured) return loadPreviewPosts();
   const client = await getClient();
   const { data, error } = await client
     .from("blog_posts")
@@ -167,7 +179,7 @@ export async function fetchBlogPosts() {
     )
     .eq("status", "published")
     .order("published_at", { ascending: false })
-    .limit(30);
+    .limit(500);
   if (error) {
     console.warn("Blog list fallback:", error.message);
     return null;
@@ -176,12 +188,12 @@ export async function fetchBlogPosts() {
 }
 
 export async function fetchBlogPostBySlug(slug) {
-  if (!isConfigured) return null;
+  if (!isConfigured) return (await loadPreviewPosts()).find(post => post.slug === slug) ?? null;
   const client = await getClient();
   const { data, error } = await client
     .from("blog_posts")
     .select(
-      "id,category_id,title,slug,excerpt,body,featured_image_path,seo_title,seo_description,published_at,blog_categories(name),providers(name)",
+      "id,category_id,title,slug,excerpt,body,featured_image_path,seo_title,seo_description,published_at,reviewer_name,reviewer_credentials,reviewed_on,review_stamp,blog_categories(name),providers(name)",
     )
     .eq("status", "published")
     .eq("slug", slug)
@@ -194,7 +206,9 @@ export async function fetchBlogPostBySlug(slug) {
 }
 
 export async function fetchRelatedPosts(categoryId, excludeId) {
-  if (!isConfigured || !categoryId) return null;
+  if (!categoryId) return null;
+  if (!isConfigured) return (await loadPreviewPosts())
+    .filter(post => post.category_id === categoryId && post.id !== excludeId).slice(0,3);
   const client = await getClient();
   const { data, error } = await client
     .from("blog_posts")

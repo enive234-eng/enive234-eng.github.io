@@ -1,0 +1,178 @@
+/* Shared public website dark palette. */
+.evening {
+  color-scheme:dark;
+  --night:#1e1615;
+  --espresso:#2a1f1d;
+  --leather:#392824;
+  --porcelain:#faf0e5;
+  --champagne:#f0cca3;
+  --muted:#d7c3b7;
+  --rose:#e3a78a;
+  --line:#f0cca331;
+}
+.evening body.premium-home {
+  background:var(--night);
+  color:var(--porcelain);
+}
+.evening #site-header :is(.site-header,.services-mega-menu,.mobile-menu) {
+  color:var(--porcelain);
+  background:var(--espresso);
+  border-color:var(--line);
+}
+.evening #site-header :is(.nav-links a,.services-mega-menu a,.mobile-menu-links a,.mobile-menu-top,.mobile-menu-intro p,.mobile-services-group summary,.mobile-services-group a) {
+  color:var(--porcelain);
+  border-color:var(--line);
+}
+.evening #site-header :is(.nav-links a:hover,.services-mega-menu a:hover,.mobile-menu em,.mobile-menu-top small,.mobile-menu-note,.mobile-menu .eyebrow) {
+  color:var(--champagne);
+  background:transparent;
+}
+.evening #site-header :is(.menu-btn,.mobile-menu-close) {
+  background:transparent;
+  border-color:#e7c09766;
+}
+.evening #site-header :is(.menu-btn,.mobile-menu-close) span {background:var(--champagne)}
+.evening #site-header :is(.book-link,.mobile-book), .evening .ev-button,
+.evening .premium-home .btn.light, .evening .mobile-quick-book {
+  background:var(--champagne);
+  border-color:var(--champagne);
+  color:#2b1917;
+}
+.evening #site-header .book-link {padding:.75rem 1.15rem;border-radius:2px}
+.evening .ev-cover {
+  background:radial-gradient(ellipse at 4% 105%,#4d292a,transparent 58%),var(--night);
+  color:var(--porcelain);
+}
+.evening .ev-space, .evening .home-faq {background:var(--night);color:var(--porcelain)}
+.evening .ev-portrait figcaption {border-color:var(--champagne)}
+.evening :is(.ev-intro h1,.ev-space h2,.treatment-preview h2,.treatment-preview h3,.home-faq h2,.home-faq summary,.concierge-panel h2,.cta-premium h2) {color:var(--porcelain)}
+.evening :is(.ev-intro h1 em,.ev-space h2 em,.ev-link,.ev-search,.ev-search input,.eyebrow,.ev-label,.treatment-preview-arrow,.treatment-preview-all,.concierge-panel h2 em,.cta-premium h2 em) {color:var(--champagne)}
+.evening .ev-intro .lede, .evening .ev-space p:not(.ev-label), .evening .home-faq p:not(.eyebrow),
+.evening .concierge-panel p:not(.eyebrow), .evening .treatment-preview-card p {color:var(--muted)}
+.evening .ev-search input::placeholder {color:#c3aa9c}
+.evening #ev-results small,.evening #ev-results span:last-child,.evening #ev-posts small {color:var(--rose)}
+.evening #ev-results a:hover,.evening #ev-posts a:hover,.evening .ev-link:hover {color:var(--champagne)}
+.evening #ev-goals button {color:var(--porcelain);border-color:#795d50}
+.evening #ev-goals button:is(:hover,[aria-pressed=true]) {background:var(--champagne);border-color:var(--champagne);color:var(--night)}
+.evening .premium-home :is(.treatment-preview,.concierge-panel,.cta-premium) {background:var(--espresso); color:var(--porcelain)}
+.evening .treatment-preview-card {background:var(--leather);border-color:var(--line);color:var(--porcelain)}
+.evening .treatment-preview-card:hover {border-color:var(--champagne)}
+.evening .studio-map {background:linear-gradient(150deg,#231917,#171110)}
+.evening .studio-map-panel {border:1px solid var(--line)}
+.evening .premium-home .site-footer {background:#181211}
+.evening .ev-button:hover,.evening #site-header .book-link:hover {background:#ffe2c4}
+.evening :focus-visible {outline-color:var(--champagne)}
+
+/* Secondary pages and shared controls */
+html.evening body:not(.admin-body) {
+  background:var(--night);
+  color:var(--porcelain);
+}
+.evening #main:is(.service-detail,.dynamic-page,.blog-post,.ev-treatment),
+.evening #main :is(.service-experience-hero,.service-planning,.service-faq-editorial,
+  .about-profile-layout,.journal-section,.gallery-journal,.stories-section,.content-shell,
+  .ev-detail,.contact-studio,.blog-grid,.service-experiences,.gallery-closing,.journal-empty) {
+  color:var(--porcelain);
+  background:var(--night);
+}
+.evening #main :is(.service-summary-panel,.service-experience-detail,.service-reviews-editorial,
+  .service-review-grid blockquote,.service-experience-list,.ev-notes,.about-split-provider,
+  .contact-studio-form,.page-hero,.gallery-hero,.gallery-filter,.journal-card-copy,
+  .gallery-intro,.blog-card,.legal-note,.story-card,.stories-hero,.stories-spotlight,
+  .promotion-feature,.quotes blockquote,.journal-card-placeholder,.about-provider-placeholder) {
+  background:var(--espresso);
+  border-color:var(--line);
+  color:var(--porcelain);
+}
+.evening #main :is(.about-split-copy,.service-experience-copy,.service-experience-detail,
+  .service-planning,.service-faq-editorial,.gallery-hero-copy,.gallery-closing,.journal-card-copy,
+  .content-shell,.page-hero,.contact-studio-form,.gallery-intro,.journal-intro,.stories-hero-copy,
+  .stories-intro,.story-card,.stories-spotlight,.gallery-results-head,.promotion-feature)
+  :is(h1,h2,h3,summary,label,strong,cite) {color:var(--porcelain)}
+.evening #main :is(.about-split-copy,.service-experience-copy,.service-experience-detail,
+  .service-planning,.service-faq-editorial,.gallery-hero-copy,.journal-card-copy,
+  .content-shell,.page-hero,.contact-studio-form,.gallery-intro,.journal-intro,
+  .stories-hero-copy,.stories-intro,.story-card,.stories-spotlight,.journal-empty,
+  .service-review-grid,.promotion-feature,.quotes blockquote) p:not(.eyebrow),
+.evening #main :is(.faq p,.gallery-hero-meta,.stories-hero-values,.story-card footer span,
+  .service-experience-detail > div span,.blog-card p,.story-number) {color:var(--muted)}
+.evening #main :is(.eyebrow,.text-link,.service-experience-back,.service-planning a,
+  .gallery-closing h2 em,.gallery-hero h1 em,.page-hero h1 em,.service-experience-copy h2,
+  .journal-intro em,.service-faq-editorial em,.ev-link,.service-experience-detail > div strong,
+  .stories-hero h1 em,.stories-intro h2 em,.story-card .stars) {color:var(--champagne)}
+.evening #main :is(.gallery-filter,.journal-filter) button {
+  background:transparent;
+  border-color:#806958;
+  color:var(--porcelain);
+}
+.evening #main :is(.gallery-filter,.journal-filter) button span {color:inherit}
+.evening #main :is(.gallery-filter,.journal-filter) button:is(:hover,[aria-pressed="true"],.active),
+.evening #main .btn, .evening .lead-offer-submit {
+  background:var(--champagne);
+  color:#2b1917;
+  border-color:var(--champagne);
+}
+.evening #main .btn:hover {background:#ffe2c4}
+.evening #main :is(.field input,.field textarea), .evening .lead-offer input:not([type=checkbox]) {
+  background:var(--night);
+  border-color:#967d6d;
+  color:var(--porcelain);
+}
+.evening #main :is(.faq details,.service-experience-detail > div,.gallery-intro) {border-color:var(--line)}
+.evening .lead-offer {
+  color:var(--porcelain);
+  background:var(--espresso);
+  border-color:var(--rose);
+}
+.evening .lead-offer :is(.lead-offer-copy,.lead-consent,.lead-offer-dismiss,.lead-offer-status) {
+  color:var(--muted);
+}
+.evening #site-header :is(.mobile-menu-links a strong,.mobile-services-group,
+  .mobile-services-group summary,.mobile-menu-links a small,.mobile-menu-top > div span) {
+  color:var(--porcelain);
+  border-color:var(--line);
+  background:transparent;
+}
+/* Keep foregrounds and surfaces paired, including the current page and open list. */
+.evening #mobile-menu .mobile-menu-brand {display:block;padding:0}
+.evening #mobile-menu .mobile-menu-brand img {display:block;max-height:none}
+.evening #mobile-menu .mobile-menu-links a,
+.evening #mobile-menu details.mobile-services-group {
+  background:var(--leather);
+  border:1px solid #f0cca345;
+}
+.evening #mobile-menu .mobile-services-group a {padding-inline:.45rem;border-radius:.35rem}
+.evening #mobile-menu .mobile-menu-links a:is([aria-current="page"],:hover,:focus-visible),
+.evening #mobile-menu .mobile-services-group a:is(:hover,:focus-visible) {
+  background:#563933;
+  border-color:var(--champagne);
+}
+.evening #mobile-menu .mobile-menu-links a small {
+  font:500 .72rem/1.2 var(--sans);
+  letter-spacing:.08em;
+  color:var(--champagne);
+}
+.evening #mobile-menu .mobile-services-group summary > span {color:var(--porcelain)}
+.evening #mobile-menu .mobile-services-group summary :is(.mobile-services-index,i),
+.evening #mobile-menu :is(.mobile-menu-links,.mobile-services-group) .footer-link-icon {
+  color:var(--champagne);
+  border-color:#f0cca380;
+  background:transparent;
+}
+.evening #mobile-menu .mobile-book > span,
+.evening #mobile-menu .mobile-book .footer-link-icon {
+  color:#2b1917;
+  border-color:#644136;
+  background:transparent;
+}
+.evening #mobile-menu .mobile-book small {
+  color:#4c352e;
+  font:500 .76rem/1.35 var(--sans);
+  text-transform:none;
+  letter-spacing:normal;
+}
+.evening #mobile-menu :is(a,button,summary):focus-visible {
+  outline:2px solid var(--champagne);
+  outline-offset:2px;
+}
+.evening #site-footer .site-footer {background:#181211}

@@ -784,10 +784,55 @@
   margin-top: 0.8rem;
   color: #776f64;
 }
-.home-faq {
+#main .home-faq {
+  display: block;
+  padding-block: clamp(3.25rem, 6vw, 6rem);
+  scroll-margin-top: 6rem;
+}
+.home-faq-content {
+  width: min(100%, 52rem);
+  margin-inline: auto;
   display: grid;
-  grid-template-columns: 0.7fr 1fr;
-  gap: 10vw;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.home-faq-content > :is(.eyebrow, h2) {
+  margin: 0;
+  max-width: none;
+  text-align: center;
+  justify-content: center;
+  text-wrap: balance;
+}
+.home-faq-content > .faq {
+  margin-top: clamp(.5rem, 2vw, 1.5rem);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.home-faq .faq details:is(:hover, [open]) {
+  background: transparent;
+  padding-inline: 0;
+}
+.home-faq .faq summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-right: 0;
+}
+.home-faq summary::-webkit-details-marker {
+  display: none;
+}
+.home-faq .faq summary::after {
+  content: "+";
+  position: static;
+  color: inherit;
+}
+.home-faq .faq details[open] summary::after {
+  content: "−";
+}
+.home-faq .faq details p {
+  margin: .85rem 0 0;
+  max-width: 68ch;
 }
 .home-faq .faq details:last-child {
   border-bottom: 1px solid var(--line);
@@ -856,8 +901,7 @@
   .intro-premium,
   .editorial-feature,
   .journey,
-  .consultation-convert,
-  .home-faq {
+  .consultation-convert {
     grid-template-columns: 1fr;
   }
   .pathway-grid {
@@ -1370,7 +1414,7 @@
     font-size: 0.92rem;
   }
   .signature-services .section-head:after {
-    content: "Swipe to explore  →";
+    content: "Swipe to explore";
     display: block;
     margin-top: 1.25rem;
     color: var(--taupe);
@@ -1521,9 +1565,6 @@
   }
   .consultation-convert .btn {
     display: block;
-  }
-  .home-faq {
-    gap: 1rem;
   }
   .faq summary {
     padding-right: 2rem;
@@ -1702,9 +1743,11 @@ body:not(.admin-body) ::selection {
   .mobile-services-group summary span {
     color: var(--terra);
     font: 400 1.15rem var(--sans);
+  }
+  .mobile-services-group summary > i {
     transition: transform 0.2s ease;
   }
-  .mobile-services-group[open] summary span {
+  .mobile-services-group[open] summary > i {
     transform: rotate(45deg);
   }
   .mobile-services-group > div {
@@ -4630,8 +4673,7 @@ summary::-webkit-details-marker {
   }
   .provider-premium,
   .journey,
-  .consultation-convert,
-  .home-faq {
+  .consultation-convert {
     gap: clamp(4.5rem, 7vw, 7.5rem);
   }
 }
@@ -6699,17 +6741,12 @@ body:not(.admin-body) .text-link {
     justify-self: end;
     color: var(--terra);
     font: 400 1rem/1 var(--sans);
-    transition: transform 0.25s ease;
   }
   .mobile-services-group summary > span {
     color: var(--ink);
-    transform: none !important;
   }
   .mobile-services-group summary > .mobile-services-index {
     color: #b58369;
-  }
-  .mobile-services-group[open] summary i {
-    transform: rotate(45deg);
   }
   .mobile-services-group > div {
     grid-template-columns: 1fr;

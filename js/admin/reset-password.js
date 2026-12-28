@@ -36,7 +36,7 @@ resetForm.addEventListener('submit',event=>{
   submit(resetForm,'/api/auth/recovery/reset',{resetToken,password:values.password},()=>{
     resetToken='';resetForm.reset();
     stage(null,'Password updated.','You can now sign in with your email and new password.');
-    const link=document.querySelector('.back-link');link.textContent='Sign in to your dashboard →';link.focus();
+    const link=document.querySelector('.back-link');link.innerHTML='Sign in to your dashboard <enive-arrow next aria-hidden="true"></enive-arrow>';link.focus();
   });
 });
 document.querySelector('#restart-recovery').addEventListener('click',()=>{challenge='';resetToken='';stage(requestForm,'Reset your password.','We’ll email you a new one-time code. Requesting one invalidates the previous code.');});
